@@ -4791,3 +4791,126 @@ select:-webkit-autofill {
   }
 }
 
+/* ==========================================================================
+   Medicine Search Assistant Widget
+   ========================================================================== */
+.assistant-widget-root {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 145;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.assistant-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+}
+
+.assistant-panel {
+  width: min(360px, calc(100vw - 1.5rem));
+  max-height: 70vh;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.assistant-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.9rem;
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.assistant-panel-messages {
+  padding: 0.75rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 300px;
+}
+
+.assistant-msg {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--card-alt);
+  color: var(--text-main);
+}
+
+.assistant-msg.user {
+  align-self: flex-end;
+  background: var(--primary-light);
+  border: 1px solid var(--primary-subtle);
+}
+
+.assistant-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.assistant-result-card {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-main);
+  cursor: pointer;
+  display: block;
+}
+
+.assistant-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.75rem 0.5rem;
+}
+
+.assistant-panel-form {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--card-alt);
+}
+
+.assistant-panel-form input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.45rem 0.65rem;
+  background: var(--surface);
+  color: var(--text-main);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 1080px) {
+  .assistant-widget-root {
+    right: 0.75rem;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+}
+

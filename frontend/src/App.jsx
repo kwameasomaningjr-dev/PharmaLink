@@ -20,6 +20,8 @@ import { PlatformOperationsDashboard } from './pages/PlatformOperationsPage';
 import { PharmacySettingsPage } from './pages/PharmacySettingsPage';
 import { PickSlipModal } from './components/PickSlipModal';
 import { LegalPage } from './pages/LegalPage';
+import { SearchAssistantWidget } from './components/SearchAssistantWidget';
+import { parseCsvPreview, autoDetectCsvMapping, remapCsvToCanonical } from './utils/csvMapper';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -418,6 +420,12 @@ function App() {
 
   // CSV Import & File Upload Form
   const [csvContent, setCsvContent] = useState('');
+  const [csvMapping, setCsvMapping] = useState({
+    medicine_name: '',
+    quantity: '',
+    unit_price: '',
+    external_product_id: '',
+  });
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [prescriptionFile, setPrescriptionFile] = useState(null);
 
@@ -1561,6 +1569,16 @@ function App() {
     reader.readAsText(file);
   };
 
+  const csvPreview = useMemo(() => parseCsvPreview(csvContent), [csvContent]);
+
+  useEffect(() => {
+    if (csvPreview.headers.length > 0) {
+      setCsvMapping(autoDetectCsvMapping(csvPreview.headers));
+    } else {
+      setCsvMapping({ medicine_name: '', quantity: '', unit_price: '', external_product_id: '' });
+    }
+  }, [csvPreview.headers.join('|')]);
+
   // CSV Import Submission
   const handleCsvImport = async (e) => {
     e.preventDefault();
@@ -1568,6 +1586,11 @@ function App() {
       showToast('Please upload or paste CSV content first', 'error');
       return;
     }
+    if (!csvMapping.medicine_name || !csvMapping.quantity || !csvMapping.unit_price) {
+      showToast('Please map Medicine Name, Quantity, and Unit Price columns first', 'error');
+      return;
+    }
+    const normalizedCsv = remapCsvToCanonical(csvContent, csvMapping);
     try {
       const res = await fetch('/v1/inventory/import', {
         method: 'POST',
@@ -1577,7 +1600,7 @@ function App() {
           ...(pharmacyData?.id ? { 'X-Pharmacy-Id': pharmacyData.id } : {})
         },
         body: JSON.stringify({
-          csv_content: csvContent,
+          csv_content: normalizedCsv,
           pharmacy_id: pharmacyData?.id
         })
       });
@@ -3016,6 +3039,20 @@ function App() {
         </div>
       )}
 
+      {/* MEDICINE SEARCH ASSISTANT WIDGET */}
+      {activePortal === 'customer' && (
+        <SearchAssistantWidget
+          onSelectMedicine={(item) => {
+            setSelectedMedicine(item);
+          }}
+          onViewAllResults={(q) => {
+            setSearchQuery(q);
+            navigateTo('medicines');
+            performSearch(q);
+          }}
+        />
+      )}
+
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       {activePortal === 'customer' && (
         <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
@@ -3744,7 +3781,7 @@ function App() {
                   </a>
                 </div>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
-                  Headers supported: <code>medicine_name, quantity, unit_price, external_product_id</code>. Stock is automatically matched against Ghana's FDA/MOH canonical registry and local brand names.
+                  Upload <strong>any</strong> pharmacy CSV export — we auto-detect your columns and let you map them below before importing.
                 </p>
               </div>
 
@@ -3764,6 +3801,60 @@ function App() {
                     </div>
                   )}
                 </div>
+
+                {csvPreview.headers.length > 0 && (
+                  <div style={{ background: 'var(--card-alt)', padding: '0.9rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', marginBottom: '1rem' }}>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 800, marginBottom: '0.6rem', color: 'var(--text-main)' }}>
+                      Map Your CSV Columns ({csvPreview.rows.length} {csvPreview.rows.length === 1 ? 'row' : 'rows'} detected)
+                    </div>
+                    <div className="modal-two-col">
+                      <div>
+                        <label className="form-label" style={{ fontSize: '0.76rem' }}>Medicine Name *</label>
+                        <select
+                          className="form-select"
+                          value={csvMapping.medicine_name}
+                          onChange={(e) => setCsvMapping((m) => ({ ...m, medicine_name: e.target.value }))}
+                        >
+                          <option value="">-- Select column --</option>
+                          {csvPreview.headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label" style={{ fontSize: '0.76rem' }}>Quantity *</label>
+                        <select
+                          className="form-select"
+                          value={csvMapping.quantity}
+                          onChange={(e) => setCsvMapping((m) => ({ ...m, quantity: e.target.value }))}
+                        >
+                          <option value="">-- Select column --</option>
+                          {csvPreview.headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label" style={{ fontSize: '0.76rem' }}>Unit Price (GHS) *</label>
+                        <select
+                          className="form-select"
+                          value={csvMapping.unit_price}
+                          onChange={(e) => setCsvMapping((m) => ({ ...m, unit_price: e.target.value }))}
+                        >
+                          <option value="">-- Select column --</option>
+                          {csvPreview.headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label" style={{ fontSize: '0.76rem' }}>SKU / ID (Optional)</label>
+                        <select
+                          className="form-select"
+                          value={csvMapping.external_product_id}
+                          onChange={(e) => setCsvMapping((m) => ({ ...m, external_product_id: e.target.value }))}
+                        >
+                          <option value="">-- None --</option>
+                          {csvPreview.headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="form-group">
                   <label className="form-label">CSV Content Preview / Raw Text</label>

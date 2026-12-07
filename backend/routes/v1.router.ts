@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../database/connection.js';
 import { authRouter } from '../modules/auth/auth.router.js';
 import { SearchService } from '../modules/availability/search.service.js';
+import { SearchAssistantService } from '../modules/assistant/assistant.service.js';
 import { MedicineService } from '../modules/medicine/medicine.service.js';
 import { PharmacyService } from '../modules/pharmacy/pharmacy.service.js';
 import { OrderService } from '../modules/order/order.service.js';
@@ -104,6 +105,15 @@ v1Router.post('/medicines', authenticateJwt, requirePharmacyStaff, async (req: R
   try {
     const med = await MedicineService.createMedicine(req.body);
     return sendSuccess(res, med, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.post('/assistant/search', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await SearchAssistantService.searchFromPrompt(req.body?.message);
+    return sendSuccess(res, result);
   } catch (err) {
     next(err);
   }
