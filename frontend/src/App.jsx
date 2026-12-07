@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, Component } from 'react';
 import ReactDOM from 'react-dom/client';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { IntroAnimation } from './components/common/IntroAnimation';
 import { TextRevealByWord } from './components/ui/text-reveal';
 import { MedicineDetailModal } from './components/MedicineDetailModal';
 import { PharmacyRadarMap } from './components/PharmacyRadarMap';
@@ -143,31 +144,6 @@ function App() {
       console.warn('Could not save theme preference:', err);
     }
   }, [isDarkMode]);
-
-  // Initial Intro Scene Splash (runs once per browser tab session)
-  const [showSplash, setShowSplash] = useState(() => {
-    try {
-      return !sessionStorage.getItem('pharmalink_intro_played');
-    } catch {
-      return false;
-    }
-  });
-
-  const dismissSplash = useCallback(() => {
-    setShowSplash(false);
-    try {
-      sessionStorage.setItem('pharmalink_intro_played', 'true');
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    if (showSplash) {
-      const timer = setTimeout(() => {
-        dismissSplash();
-      }, 5200);
-      return () => clearTimeout(timer);
-    }
-  }, [showSplash, dismissSplash]);
 
   // Navigation & Portal State
   const [activePortal, setActivePortal] = useState(() => {
@@ -1701,44 +1677,7 @@ function App() {
       </a>
       
       {/* INITIAL INTRO SPLASH SCENE */}
-      {showSplash && (
-        <div className="splash-screen" role="status" aria-label="PharmaLink Intro Scene">
-          <div className="splash-video-wrapper">
-            <video
-              className="splash-video"
-              src="/PharmaLink_pill_fusing_with_cross_20260929114108.mp4"
-              autoPlay
-              muted
-              playsInline
-              onEnded={dismissSplash}
-            />
-            <div className="splash-video-overlay" />
-            <div className="splash-top-bar">
-              <div className="splash-pill-badge">
-                <span className="splash-live-dot" />
-                <span>PharmaLink Intro</span>
-              </div>
-              <button
-                type="button"
-                className="splash-skip-btn"
-                onClick={dismissSplash}
-                aria-label="Skip Intro Video"
-              >
-                Skip Intro ➔
-              </button>
-            </div>
-            <div className="splash-bottom-bar">
-              <div className="splash-brand-text">
-                <h2>GH PHARMALINK</h2>
-                <span>DIGITAL HEALTHCARE NETWORK • GHPHARMALINK.COM</span>
-              </div>
-              <div className="splash-loader-bar">
-                <div className="splash-loader-progress" />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <IntroAnimation />
 
       {/* HEADER & NAVBAR */}
       {activePortal === 'customer' ? (
