@@ -69,18 +69,19 @@ async function runAudit() {
   // Inject demo Platform Ops admin credentials
   await page.evaluate(() => {
     window.localStorage.setItem(
-      'pharmalink-user',
+      'pharmalink_user',
       JSON.stringify({
         id: 'usr_ops_audit',
-        full_name: 'Richard Asomaning',
+        first_name: 'Richard',
+        last_name: 'Asomaning',
         email: 'ops@pharmalink.com',
         role: 'PLATFORM_OPS',
       })
     );
-    window.localStorage.setItem('pharmalink-auth-token', 'mock_jwt_audit');
+    window.localStorage.setItem('pharmalink_token', 'mock_jwt_audit');
   });
 
-  await page.goto(`http://127.0.0.1:${PORT}/admin/platform/network`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${PORT}/platform/network`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
 
   const adminMetrics = await page.evaluate(() => {
@@ -115,25 +116,19 @@ async function runAudit() {
   console.log('\n--- AUDIT 3: Dispensary Operations (Touch Cards & Shelf) ---');
   await page.evaluate(() => {
     window.localStorage.setItem(
-      'pharmalink-user',
+      'pharmalink_user',
       JSON.stringify({
         id: 'usr_pharm_audit',
-        full_name: 'Akosua Mensah, BPharm',
+        first_name: 'Akosua',
+        last_name: 'Mensah',
         email: 'dispensary@pharmalink.com',
         role: 'PHARMACY_ADMIN',
       })
     );
-    window.localStorage.setItem(
-      'pharmalink-pharmacy',
-      JSON.stringify({
-        id: 'pharm_ridge_01',
-        display_name: 'Ridge Hospital Dispensary',
-        city: 'Accra',
-      })
-    );
+    window.localStorage.setItem('pharmalink_token', 'mock_jwt_audit');
   });
 
-  await page.goto(`http://127.0.0.1:${PORT}/admin/pharmacy/overview`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${PORT}/pharmacy/overview`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
 
   const dispensaryMetrics = await page.evaluate(() => {

@@ -1450,6 +1450,44 @@ function App() {
     openRejectModal(targetOrder);
   };
 
+  const handleProposeTransfer = async (orderId) => {
+    try {
+      const res = await fetch(`/v1/pharmacy/sister-branches?order_id=${orderId}`, {
+        headers: {
+          'Authorization': `Bearer ${currentToken}`,
+          ...(pharmacyData?.id ? { 'X-Pharmacy-Id': pharmacyData.id } : {}),
+        },
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.data)) {
+        throw new Error(data.error?.message || 'Could not load sister branches.');
+      }
+      const eligible = data.data.filter((b) => b.has_all_items);
+      if (eligible.length === 0) {
+        showToast('No sister branch in your organization currently has stock for all items in this order.', 'info');
+        return;
+      }
+      const target = eligible[0];
+      const propRes = await fetch(`/v1/pharmacy/orders/${orderId}/propose-transfer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentToken}`,
+          ...(pharmacyData?.id ? { 'X-Pharmacy-Id': pharmacyData.id } : {}),
+        },
+        body: JSON.stringify({ target_pharmacy_id: target.id }),
+      });
+      const propData = await propRes.json();
+      if (!propRes.ok || !propData.data) {
+        throw new Error(propData.error?.message || 'Could not propose transfer.');
+      }
+      showToast(`Transfer proposed to ${target.display_name}. Waiting for customer consent.`, 'success');
+      loadPharmacyData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
   const submitRejectOrder = async () => {
     if (!rejectModalOrder) return;
     const finalReason = rejectReason === 'Other'
@@ -2590,6 +2628,11 @@ function App() {
                                         <button className="btn btn-secondary btn-sm" onClick={() => handleRejectOrder(ord.id)}>
                                           <Icon name="x" size={12} style={{ marginRight: '3px' }} /> Reject
                                         </button>
+                                        {pharmacyData?.organization_id && !ord.transfer_target_pharmacy_id && (
+                                          <button className="btn btn-outline btn-sm" onClick={() => handleProposeTransfer(ord.id)}>
+                                            Propose Transfer
+                                          </button>
+                                        )}
                                       </div>
                                     )}
 
@@ -2772,6 +2815,11 @@ function App() {
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleRejectOrder(ord.id)}>
                                       <Icon name="x" size={12} style={{ marginRight: '3px' }} /> Reject
                                     </button>
+                                    {pharmacyData?.organization_id && !ord.transfer_target_pharmacy_id && (
+                                      <button type="button" className="btn btn-outline btn-sm" onClick={() => handleProposeTransfer(ord.id)}>
+                                        Propose Transfer
+                                      </button>
+                                    )}
                                   </>
                                 )}
 
