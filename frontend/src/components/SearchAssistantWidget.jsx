@@ -8,7 +8,7 @@ export function SearchAssistantWidget({ onSelectMedicine, onViewAllResults }) {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Ask me to find medicine stock near you — e.g. "Paracetamol in Tema" or "Coartem delivery in Accra".',
+      text: 'Akwaaba! I\'m Ama, your GH PharmaLink Medicine Finder. Tell me what you need and your area — e.g. "Paracetamol in Tema" or "Amoxicillin in East Legon".',
       results: [],
     },
   ]);
@@ -62,7 +62,7 @@ export function SearchAssistantWidget({ onSelectMedicine, onViewAllResults }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Icon name="search" size={16} />
               <div>
-                <strong style={{ fontSize: '0.9rem', display: 'block', lineHeight: 1.2 }}>Medicine Finder</strong>
+                <strong style={{ fontSize: '0.9rem', display: 'block', lineHeight: 1.2 }}>Ama • Medicine Finder</strong>
                 <span style={{ fontSize: '0.7rem', opacity: 0.85 }}>Stock & pharmacy search (not medical advice)</span>
               </div>
             </div>
@@ -165,7 +165,7 @@ export function SearchAssistantWidget({ onSelectMedicine, onViewAllResults }) {
         title="Find medicine stock"
       >
         <Icon name="search" size={18} />
-        <span>Find Medicine</span>
+        <span>Ask Ama</span>
       </button>
     </div>
   );

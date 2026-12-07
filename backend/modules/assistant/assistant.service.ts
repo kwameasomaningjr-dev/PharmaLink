@@ -13,6 +13,14 @@ const KNOWN_GHANA_CITIES = [
   'east legon', 'osu', 'spintex', 'madina', 'dansoman', 'airport',
 ];
 
+function normalizeCommonTypos(q: string): string {
+  return q
+    .replace(/\bamoxicilin\b/gi, 'amoxicillin')
+    .replace(/\bparacetmol\b/gi, 'paracetamol')
+    .replace(/\bibuprufen\b/gi, 'ibuprofen')
+    .replace(/\bcoartam\b/gi, 'coartem');
+}
+
 function fallbackExtractIntent(message: string): ExtractedSearchIntent {
   const lower = message.toLowerCase().trim();
   let fulfillment_type: 'PICKUP' | 'DELIVERY' | null = null;
@@ -20,24 +28,25 @@ function fallbackExtractIntent(message: string): ExtractedSearchIntent {
   else if (/\bpick\s?up\b/.test(lower)) fulfillment_type = 'PICKUP';
 
   let city: string | null = null;
-  const inMatch = lower.match(/\b(?:in|at|around|near)\s+([a-z\s]{2,30})$/i);
-  if (inMatch?.[1]) {
-    city = inMatch[1].replace(/\b(please|now|today|for\s+delivery|for\s+pickup)\b/gi, '').trim() || null;
+  const matchedCity = KNOWN_GHANA_CITIES.find((c) => new RegExp(`\\b${c}\\b`, 'i').test(lower));
+  if (matchedCity) {
+    city = matchedCity;
   } else {
-    const matchedCity = KNOWN_GHANA_CITIES.find((c) => lower.includes(c));
-    if (matchedCity) city = matchedCity;
+    const inMatch = lower.match(/\b(?:in|at|around|near)\s+([a-z\s]{2,25})(?:\s+now|\s+please|\s+where|\s+for|$)/i);
+    if (inMatch?.[1]) {
+      city = inMatch[1].replace(/\b(please|now|today|for\s+delivery|for\s+pickup)\b/gi, '').trim() || null;
+    }
   }
 
   let medicine_query = lower
-    .replace(/\b(hi|hello|hey|i\s+want|i\s+need|looking\s+for|find\s+me|find|search|where\s+can\s+i\s+get|do\s+you\s+have|available|please|for\s+delivery|for\s+pickup|delivery|pickup)\b/gi, ' ')
-    .replace(/\b(?:in|at|around|near)\s+[a-z\s]{2,30}$/i, ' ');
+    .replace(/\b(hi|hello|hey|akwaaba|i\s+am\s+in|i'm\s+in|i\s+am|what\s+about|how\s+about|i\s+want|i\s+need|looking\s+for|where\s+can\s+i\s+find|where\s+can\s+i\s+get|find\s+me|find|search|do\s+you\s+have|available|please|now|today|for\s+delivery|for\s+pickup|delivery|pickup)\b/gi, ' ');
   if (city) {
-    medicine_query = medicine_query.replace(new RegExp(`\\b${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), ' ');
+    medicine_query = medicine_query.replace(new RegExp(`\\b(?:in|at|around|near)?\\s*${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), ' ');
   }
-  medicine_query = medicine_query.replace(/\s+/g, ' ').trim();
+  medicine_query = normalizeCommonTypos(medicine_query.replace(/\s+/g, ' ').trim());
 
   return {
-    medicine_query: medicine_query || message.trim(),
+    medicine_query: medicine_query || normalizeCommonTypos(message.trim()),
     city,
     fulfillment_type,
   };
@@ -125,6 +134,7 @@ export class SearchAssistantService {
     });
 
     let filtered = results;
+    let cityMatched = true;
     if (intent.city) {
       const cityLower = intent.city.toLowerCase();
       const cityMatches = results.filter((r) =>
@@ -132,6 +142,8 @@ export class SearchAssistantService {
       );
       if (cityMatches.length > 0) {
         filtered = cityMatches;
+      } else {
+        cityMatched = false;
       }
     }
 
@@ -139,8 +151,10 @@ export class SearchAssistantService {
     let reply = '';
     if (top.length === 0) {
       reply = `No verified stock found for "${intent.medicine_query}"${intent.city ? ` in ${intent.city}` : ''}. Try searching the generic name or checking nearby cities.`;
+    } else if (intent.city && !cityMatched) {
+      reply = `No verified stock found in ${intent.city} for "${intent.medicine_query}" right now. Here are the closest verified options in nearby cities:`;
     } else {
-      const cityNote = intent.city ? ` matching "${intent.city}"` : '';
+      const cityNote = intent.city ? ` in ${intent.city}` : '';
       reply = `Found ${filtered.length} ${filtered.length === 1 ? 'option' : 'options'} for "${intent.medicine_query}"${cityNote}. Showing top ${top.length}:`;
     }
 
