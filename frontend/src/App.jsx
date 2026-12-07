@@ -3043,7 +3043,10 @@ function App() {
       {activePortal === 'customer' && (
         <SearchAssistantWidget
           onSelectMedicine={(item) => {
-            setSelectedMedicine(item);
+            setSelectedMedicineDetail({
+              medicine: item.medicine,
+              pharmacies: [item],
+            });
           }}
           onViewAllResults={(q) => {
             setSearchQuery(q);
