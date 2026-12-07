@@ -13,6 +13,7 @@ export function CustomerOrdersModal({
   onPayWithPaystack,
   onReplacementPrescriptionUpload,
   onCancelOrder,
+  onRespondTransfer,
 }) {
   useEffect(() => {
     if (!isOpen) return;
@@ -225,7 +226,34 @@ export function CustomerOrdersModal({
                 )}
 
                 {/* Status Instructions */}
-                {order.status === 'PENDING' && (
+                {order.status === 'PENDING' && order.transfer_target_pharmacy_id && (
+                  <div style={{ marginTop: '0.6rem', padding: '0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', fontSize: '0.82rem' }}>
+                    <div style={{ fontWeight: 800, marginBottom: '0.25rem' }}>
+                      Branch Transfer Proposed
+                    </div>
+                    <div style={{ color: 'var(--text-muted)', marginBottom: '0.55rem' }}>
+                      {order.pharmacy_name || 'This pharmacy'} is out of stock and proposed transferring your order to a verified sister branch at the same price.
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => onRespondTransfer && onRespondTransfer(order.id, true)}
+                      >
+                        Accept Transfer
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => onRespondTransfer && onRespondTransfer(order.id, false)}
+                      >
+                        Decline &amp; Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {order.status === 'PENDING' && !order.transfer_target_pharmacy_id && (
                   <div style={{ marginTop: '0.5rem', padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.2)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Icon name="clock" size={13} />
                     <span><strong>Order Pending:</strong> Dispensary is confirming physical stock availability.</span>

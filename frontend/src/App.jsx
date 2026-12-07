@@ -359,6 +359,7 @@ function App() {
   const [pharmacyInventory, setPharmacyInventory] = useState([]);
   const [pendingPrescriptions, setPendingPrescriptions] = useState([]);
   const [platformPharmacies, setPlatformPharmacies] = useState([]);
+  const [platformOrganizations, setPlatformOrganizations] = useState([]);
   const [platformAuditEvents, setPlatformAuditEvents] = useState([]);
   const [platformLoading, setPlatformLoading] = useState(false);
   const [verifiedPharmacies, setVerifiedPharmacies] = useState([]);
@@ -544,6 +545,13 @@ function App() {
       const data = await res.json();
       if (!res.ok || !data.data) throw new Error(data.error?.message || 'Could not load pharmacy network.');
       setPlatformPharmacies(data.data);
+      const orgRes = await fetch('/v1/platform/organizations', {
+        headers: { 'Authorization': `Bearer ${activeTok}` }
+      });
+      if (orgRes.ok) {
+        const orgData = await orgRes.json();
+        if (orgData.data) setPlatformOrganizations(orgData.data);
+      }
       const auditRes = await fetch('/v1/platform/audit?limit=30', {
         headers: { 'Authorization': `Bearer ${activeTok}` }
       });
@@ -2255,12 +2263,43 @@ function App() {
             {activePortal === 'platform' ? (
               <PlatformOperationsDashboard
                 pharmacies={platformPharmacies}
+                organizations={platformOrganizations}
                 auditEvents={platformAuditEvents}
                 isLoading={platformLoading}
                 activeFilter={platformFilter}
                 setActiveFilter={setPlatformFilter}
                 onRefresh={() => loadPlatformData()}
                 onVerificationChange={updatePlatformPharmacyStatus}
+                onCreateOrganization={async (name) => {
+                  try {
+                    const res = await fetch('/v1/platform/organizations', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentToken}` },
+                      body: JSON.stringify({ name })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.data) throw new Error(data.error?.message || 'Could not create organization.');
+                    showToast(`Organization "${name}" created`, 'success');
+                    await loadPlatformData();
+                  } catch (err) {
+                    showToast(err.message, 'error');
+                  }
+                }}
+                onAssignOrganization={async (pharmacyId, organizationId) => {
+                  try {
+                    const res = await fetch(`/v1/platform/pharmacies/${pharmacyId}/organization`, {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentToken}` },
+                      body: JSON.stringify({ organization_id: organizationId })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.data) throw new Error(data.error?.message || 'Could not assign organization.');
+                    showToast('Branch organization updated', 'success');
+                    await loadPlatformData();
+                  } catch (err) {
+                    showToast(err.message, 'error');
+                  }
+                }}
                 activePage={activeAdminPage}
               />
             ) : activeAdminPage === 'settings' ? (
@@ -4334,6 +4373,21 @@ function App() {
         isProcessingPayment={isProcessingPayment}
         onPayWithPaystack={handlePayWithPaystack}
         onReplacementPrescriptionUpload={handleReplacementPrescriptionUpload}
+        onRespondTransfer={async (orderId, accept) => {
+          try {
+            const res = await fetch(`/v1/orders/${orderId}/respond-transfer`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentToken}` },
+              body: JSON.stringify({ accept })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.data) throw new Error(data.error?.message || 'Could not respond to transfer.');
+            showToast(accept ? 'Order transferred to sister branch!' : 'Transfer declined and order cancelled.', 'info');
+            await fetchMyOrders();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        }}
         onCancelOrder={async (orderId) => {
           try {
             const res = await fetch(`/v1/orders/${orderId}/cancel`, {

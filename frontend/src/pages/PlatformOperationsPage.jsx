@@ -1,17 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PlatformAnalyticsHeatmap } from '../components/PlatformAnalyticsHeatmap';
 import { Icon } from '../components/common/Icon';
 
 export function PlatformOperationsDashboard({
   pharmacies = [],
+  organizations = [],
   auditEvents = [],
   isLoading = false,
   activeFilter = 'ALL',
   setActiveFilter,
   onRefresh,
   onVerificationChange,
+  onCreateOrganization,
+  onAssignOrganization,
   activePage = 'network',
 }) {
+  const [newOrgName, setNewOrgName] = useState('');
   const counts = pharmacies.reduce((summary, pharmacy) => {
     summary.total += 1;
     summary[pharmacy.verification_status] = (summary[pharmacy.verification_status] || 0) + 1;
@@ -78,6 +82,31 @@ export function PlatformOperationsDashboard({
           </div>
         </div>
 
+          {!isVerificationPage && (
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.85rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-lg)', background: 'var(--card-alt)', border: '1px solid var(--border)' }}>
+              <strong style={{ fontSize: '0.82rem' }}>Chains / Organizations ({organizations.length}):</strong>
+              <input
+                type="text"
+                className="form-input"
+                style={{ maxWidth: '220px', padding: '0.35rem 0.6rem', fontSize: '0.8rem' }}
+                placeholder="New organization name..."
+                value={newOrgName}
+                onChange={(e) => setNewOrgName(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  if (!newOrgName.trim() || !onCreateOrganization) return;
+                  await onCreateOrganization(newOrgName.trim());
+                  setNewOrgName('');
+                }}
+              >
+                Create Chain
+              </button>
+            </div>
+          )}
+
         {isLoading ? (
           <div className="admin-empty-state">Loading pharmacy network...</div>
         ) : visiblePharmacies.length === 0 ? (
@@ -109,6 +138,20 @@ export function PlatformOperationsDashboard({
                       <td>{pharmacy.updated_at ? new Date(pharmacy.updated_at).toLocaleDateString() : 'Not available'}</td>
                       <td>
                         <div className="admin-row-actions">
+                          {onAssignOrganization && organizations.length > 0 && (
+                            <select
+                              className="form-select"
+                              style={{ padding: '0.25rem 0.4rem', fontSize: '0.75rem', maxWidth: '140px' }}
+                              value={pharmacy.organization_id || ''}
+                              onChange={(e) => onAssignOrganization(pharmacy.id, e.target.value || null)}
+                              aria-label={`Assign organization for ${pharmacy.display_name}`}
+                            >
+                              <option value="">Independent</option>
+                              {organizations.map((org) => (
+                                <option key={org.id} value={org.id}>{org.name}</option>
+                              ))}
+                            </select>
+                          )}
                           {pharmacy.verification_status === 'PENDING' && (
                             <>
                               <button type="button" className="btn btn-primary btn-sm" onClick={() => onVerificationChange(pharmacy, 'VERIFIED')}>Approve</button>
