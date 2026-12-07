@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import nodemailer from 'nodemailer';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database/connection.js';
 import { User, UserRole } from '../../common/types.js';
@@ -430,28 +431,54 @@ export class AuthService {
       metadata: { channel: isEmail ? 'email' : 'phone' },
     });
 
+    const smtpUser = process.env.SMTP_USER?.trim();
+    const smtpPass = process.env.SMTP_PASS?.trim();
     const resendKey = process.env.RESEND_API_KEY?.trim();
-    if (resendKey && user.email && process.env.NODE_ENV !== 'test') {
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          signal: controller.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${resendKey}`,
-          },
-          body: JSON.stringify({
-            from: process.env.RESEND_FROM_EMAIL?.trim() || 'GH PharmaLink <onboarding@resend.dev>',
-            to: [user.email],
-            subject: 'Your GH PharmaLink password reset code',
-            text: `Your GH PharmaLink password reset code is: ${code}\n\nThis code expires in 15 minutes. If you did not request this, you can ignore this email.`,
-          }),
-        });
-        clearTimeout(timeout);
-      } catch (emailErr) {
-        console.warn('[Auth] Resend password reset email failed:', emailErr);
+
+    if (user.email && process.env.NODE_ENV !== 'test') {
+      const subject = 'Your GH PharmaLink password reset code';
+      const text = `Your GH PharmaLink password reset code is: ${code}\n\nThis code expires in 15 minutes. If you did not request this, you can ignore this email.`;
+
+      if (smtpUser && smtpPass) {
+        try {
+          const port = Number(process.env.SMTP_PORT || 465);
+          const transporter = nodemailer.createTransport({
+            host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+            port,
+            secure: port === 465,
+            auth: { user: smtpUser, pass: smtpPass },
+          });
+          await transporter.sendMail({
+            from: process.env.SMTP_FROM?.trim() || `GH PharmaLink <${smtpUser}>`,
+            to: user.email,
+            subject,
+            text,
+          });
+        } catch (smtpErr) {
+          console.warn('[Auth] SMTP password reset email failed:', smtpErr);
+        }
+      } else if (resendKey) {
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 5000);
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${resendKey}`,
+            },
+            body: JSON.stringify({
+              from: process.env.RESEND_FROM_EMAIL?.trim() || 'GH PharmaLink <onboarding@resend.dev>',
+              to: [user.email],
+              subject,
+              text,
+            }),
+          });
+          clearTimeout(timeout);
+        } catch (emailErr) {
+          console.warn('[Auth] Resend password reset email failed:', emailErr);
+        }
       }
     }
 
