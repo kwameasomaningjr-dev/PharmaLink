@@ -1369,13 +1369,28 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   position: relative;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
-  animation: heroFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-main-card .hero-pill {
+  animation: heroFadeUp 550ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+}
+
+.hero-main-card .hero-heading {
+  animation: heroFadeUp 550ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+.hero-main-card .hero-description {
+  animation: heroFadeUp 550ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+}
+
+.hero-main-card .hero-search-form {
+  animation: heroFadeUp 550ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
 }
 
 @keyframes heroFadeUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(18px);
   }
   to {
     opacity: 1;
@@ -1384,7 +1399,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-main-card {
+  .hero-main-card .hero-pill,
+  .hero-main-card .hero-heading,
+  .hero-main-card .hero-description,
+  .hero-main-card .hero-search-form {
     animation: none;
   }
 }
