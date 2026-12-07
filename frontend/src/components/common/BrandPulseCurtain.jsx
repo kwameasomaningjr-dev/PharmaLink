@@ -15,13 +15,13 @@ export function BrandPulseCurtain() {
   useEffect(() => {
     if (phase === 'done') return;
 
-    const liftTimer = setTimeout(() => setPhase('lift'), 850);
+    const liftTimer = setTimeout(() => setPhase('lift'), 1750);
     const doneTimer = setTimeout(() => {
       setPhase('done');
       try {
         sessionStorage.setItem('pharmalink_curtain_played', 'true');
       } catch {}
-    }, 1300);
+    }, 2200);
 
     return () => {
       clearTimeout(liftTimer);
