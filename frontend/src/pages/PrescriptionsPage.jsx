@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Icon } from '../components/common/Icon';
 
 export function PrescriptionsPage({
   currentUser,
@@ -145,8 +146,8 @@ export function PrescriptionsPage({
           margin: '0 auto'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginBottom: '1.25rem' }}>
-            <div style={{ width: '48px', height: '48px', borderRadius: 'var(--radius-lg)', background: 'var(--badge-rx-bg)', color: 'var(--badge-rx-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem' }}>
-              📋
+            <div style={{ width: '48px', height: '48px', borderRadius: 'var(--radius-lg)', background: 'var(--badge-rx-bg)', color: 'var(--badge-rx-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="clipboard" size={24} />
             </div>
             <div>
               <h2 style={{ fontSize: '1.35rem', fontWeight: 800 }}>Submit Doctor Prescription</h2>
@@ -186,7 +187,7 @@ export function PrescriptionsPage({
                     style={{ padding: '0.65rem', fontSize: '0.85rem' }}
                     onClick={() => setFulfillmentType('PICKUP')}
                   >
-                    🏥 Counter Pickup
+                    <Icon name="hospital" size={13} style={{ marginRight: '4px' }} /> Counter Pickup
                   </button>
                   <button
                     type="button"
@@ -194,7 +195,7 @@ export function PrescriptionsPage({
                     style={{ padding: '0.65rem', fontSize: '0.85rem' }}
                     onClick={() => setFulfillmentType('DELIVERY')}
                   >
-                    🚚 Courier Delivery
+                    <Icon name="truck" size={13} style={{ marginRight: '4px' }} /> Courier Delivery
                   </button>
                 </div>
               </div>
@@ -233,7 +234,9 @@ export function PrescriptionsPage({
               textAlign: 'center',
               background: 'var(--card-alt)'
             }}>
-              <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📸</div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.5rem', color: 'var(--text-muted)' }}>
+                <Icon name="camera" size={32} />
+              </div>
               <label className="form-label" style={{ fontSize: '1rem', fontWeight: 800, marginBottom: '0.25rem', cursor: 'pointer' }}>
                 {rxFile ? rxFile.name : 'Click to Upload Prescription File'}
               </label>
@@ -247,8 +250,12 @@ export function PrescriptionsPage({
                 accept="application/pdf,image/jpeg,image/png,image/jpg"
                 onChange={handleRxFileSelect}
               />
-              <label htmlFor="rx-direct-upload" className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex' }}>
-                {rxFile ? '✓ Change File' : 'Browse / Snap Photo'}
+              <label htmlFor="rx-direct-upload" className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
+                {rxFile ? (
+                  <><Icon name="check" size={12} style={{ marginRight: '3px' }} /> Change File</>
+                ) : (
+                  <><Icon name="camera" size={12} style={{ marginRight: '3px' }} /> Browse / Snap Photo</>
+                )}
               </label>
             </div>
 
@@ -258,7 +265,7 @@ export function PrescriptionsPage({
                 className="btn btn-outline"
                 onClick={onBrowseMedicines}
               >
-                🔍 Browse All Medicines
+                <Icon name="search" size={13} style={{ marginRight: '4px' }} /> Browse All Medicines
               </button>
 
               <button
@@ -277,7 +284,9 @@ export function PrescriptionsPage({
       {/* GUIDELINES GRID */}
       <section className="container-page prescription-guide-grid" style={{ marginTop: '3rem' }}>
         <article className="step-card">
-          <div className="step-icon">📄</div>
+          <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="prescription" size={24} />
+          </div>
           <h2 style={{ fontSize: '1.2rem', fontWeight: 800, marginTop: '1rem' }}>Accepted formats</h2>
           <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: '0.4rem', lineHeight: 1.5 }}>
             Upload clean PDF, JPG, or PNG files up to 5 MB with the doctor's stamp and date clearly visible.
@@ -285,7 +294,9 @@ export function PrescriptionsPage({
         </article>
 
         <article className="step-card">
-          <div className="step-icon">🔒</div>
+          <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="lock" size={24} />
+          </div>
           <h2 style={{ fontSize: '1.2rem', fontWeight: 800, marginTop: '1rem' }}>Strict Privacy Protection</h2>
           <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: '0.4rem', lineHeight: 1.5 }}>
             Prescription files are stored in private secure storage, accessible only to you and the assigned licensed pharmacy.
@@ -293,7 +304,9 @@ export function PrescriptionsPage({
         </article>
 
         <article className="step-card">
-          <div className="step-icon">👨‍⚕️</div>
+          <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="userCheck" size={24} />
+          </div>
           <h2 style={{ fontSize: '1.2rem', fontWeight: 800, marginTop: '1rem' }}>Pharmacist Decision</h2>
           <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: '0.4rem', lineHeight: 1.5 }}>
             The pharmacist approves, requests clarification, or rejects before any payment or physical dispensing occurs.

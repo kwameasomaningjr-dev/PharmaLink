@@ -1,4 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { v4 as uuidv4 } from 'uuid';
+import { db } from '../database/connection.js';
 import { authRouter } from '../modules/auth/auth.router.js';
 import { SearchService } from '../modules/availability/search.service.js';
 import { MedicineService } from '../modules/medicine/medicine.service.js';
@@ -19,6 +21,7 @@ import {
   requirePharmacyStaff,
   requirePharmacyAdmin,
   requireRoles,
+  getCorrelationId,
 } from '../common/middleware.js';
 import { ValidationError, NotFoundError, ForbiddenError } from '../common/errors.js';
 import multer from 'multer';
@@ -155,7 +158,8 @@ v1Router.patch('/platform/pharmacies/:id/verification', authenticateJwt, require
     const pharmacy = await PharmacyService.updateVerificationStatus(
       req.params.id,
       status as any,
-      req.user!.id
+      req.user!.id,
+      getCorrelationId(req)
     );
     return sendSuccess(res, pharmacy);
   } catch (err) {
@@ -167,8 +171,41 @@ v1Router.get('/platform/audit', authenticateJwt, requireRoles('PLATFORM_OPS'), a
   try {
     const requestedLimit = Number(req.query.limit || 30);
     const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 30;
-    const events = await AuditService.listEvents(undefined, undefined, undefined, limit);
-    return sendSuccess(res, events);
+    const requestedPage = Number(req.query.page || 1);
+    const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const offset = (page - 1) * limit;
+    const events = await AuditService.listEvents({
+      entityType: (req.query.entityType as string) || undefined,
+      entityId: (req.query.entityId as string) || undefined,
+      pharmacyId: (req.query.pharmacyId as string) || undefined,
+      correlationId: (req.query.correlationId as string) || undefined,
+      eventType: (req.query.eventType as string) || undefined,
+      limit,
+      offset,
+    });
+    return sendSuccess(res, events, 200, { page, limit });
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.get('/pharmacies/me/audit', authenticateJwt, requirePharmacyAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const requestedLimit = Number(req.query.limit || 30);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 30;
+    const requestedPage = Number(req.query.page || 1);
+    const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const offset = (page - 1) * limit;
+    const events = await AuditService.listEvents({
+      pharmacyId: req.pharmacyId!,
+      entityType: (req.query.entityType as string) || undefined,
+      entityId: (req.query.entityId as string) || undefined,
+      correlationId: (req.query.correlationId as string) || undefined,
+      eventType: (req.query.eventType as string) || undefined,
+      limit,
+      offset,
+    });
+    return sendSuccess(res, events, 200, { page, limit });
   } catch (err) {
     next(err);
   }
@@ -186,7 +223,47 @@ v1Router.get('/pharmacies/me', authenticateJwt, requirePharmacyStaff, async (req
 
 v1Router.patch('/pharmacies/me', authenticateJwt, requirePharmacyStaff, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const updated = await PharmacyService.updatePharmacy(req.pharmacyId!, req.body, req.user!.id);
+    if (req.body.verification_status !== undefined) {
+      throw new ValidationError('Pharmacy verification status cannot be modified by pharmacy staff.');
+    }
+    if (req.body.license_number !== undefined || req.body.legal_name !== undefined) {
+      throw new ValidationError('Pharmacy legal name and license number cannot be modified directly.');
+    }
+
+    const {
+      display_name,
+      address_line,
+      city,
+      region,
+      latitude,
+      longitude,
+      phone,
+      email,
+      opening_hours,
+      fulfillment_options,
+      superintendent_name,
+      superintendent_phone,
+    } = req.body;
+
+    const updated = await PharmacyService.updatePharmacy(
+      req.pharmacyId!,
+      {
+        display_name,
+        address_line,
+        city,
+        region,
+        latitude,
+        longitude,
+        phone,
+        email,
+        opening_hours,
+        fulfillment_options,
+        superintendent_name,
+        superintendent_phone,
+      },
+      req.user!.id,
+      getCorrelationId(req)
+    );
     return sendSuccess(res, updated);
   } catch (err) {
     next(err);
@@ -195,7 +272,7 @@ v1Router.patch('/pharmacies/me', authenticateJwt, requirePharmacyStaff, async (r
 
 v1Router.post('/pharmacies', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const pharmacy = await PharmacyService.createPharmacy(req.body, req.user!.id);
+    const pharmacy = await PharmacyService.createPharmacy(req.body, req.user!.id, getCorrelationId(req));
     return sendSuccess(res, pharmacy, 201);
   } catch (err) {
     next(err);
@@ -225,11 +302,120 @@ v1Router.get('/pharmacies/:id/availability', async (req: Request, res: Response,
 });
 
 // ==========================================
+// 3B. CART ROUTES (Cross-platform sync: web + Flutter mobile)
+// ==========================================
+v1Router.get('/cart', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await db.query(
+      `SELECT ci.id, ci.user_id, ci.medicine_id, ci.pharmacy_id, ci.quantity, ci.unit_price_minor, ci.created_at, ci.updated_at,
+              m.generic_name, m.brand_name, m.strength_value, m.strength_unit, m.formulation, m.pack_size, m.pack_unit, m.prescription_required,
+              p.display_name as pharmacy_name, p.city as pharmacy_city
+       FROM cart_items ci
+       JOIN medicines m ON m.id = ci.medicine_id
+       JOIN pharmacies p ON p.id = ci.pharmacy_id
+       WHERE ci.user_id = $1
+       ORDER BY ci.created_at DESC`,
+      [req.user!.id]
+    );
+    return sendSuccess(res, result.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.post('/cart', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { medicine_id, pharmacy_id, quantity } = req.body ?? {};
+    if (typeof medicine_id !== 'string' || !medicine_id.trim() || typeof pharmacy_id !== 'string' || !pharmacy_id.trim()) {
+      throw new ValidationError('medicine_id, pharmacy_id, and quantity are required.');
+    }
+    if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1) {
+      throw new ValidationError('quantity must be a positive integer.');
+    }
+
+    // Verify pharmacy is verified and look up authoritative inventory price.
+    const inv = await db.query(
+      `SELECT i.unit_price_minor
+       FROM inventory i
+       JOIN pharmacies p ON p.id = i.pharmacy_id
+       WHERE i.pharmacy_id = $1
+         AND i.medicine_id = $2
+         AND i.status = 'ACTIVE'
+         AND p.verification_status = 'VERIFIED'`,
+      [pharmacy_id.trim(), medicine_id.trim()]
+    );
+    if (inv.rows.length === 0) {
+      throw new NotFoundError('Medicine not available at this pharmacy');
+    }
+    const price = inv.rows[0].unit_price_minor;
+
+    const result = await db.query(
+      `INSERT INTO cart_items (id, user_id, medicine_id, pharmacy_id, quantity, unit_price_minor)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (user_id, medicine_id, pharmacy_id)
+       DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity,
+                     unit_price_minor = EXCLUDED.unit_price_minor,
+                     updated_at = CURRENT_TIMESTAMP
+       RETURNING *`,
+      [uuidv4(), req.user!.id, medicine_id.trim(), pharmacy_id.trim(), quantity, price]
+    );
+    return sendSuccess(res, result.rows[0], 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.patch('/cart/:id', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { quantity } = req.body ?? {};
+    if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1) {
+      throw new ValidationError('quantity must be a positive integer.');
+    }
+    const result = await db.query(
+      `UPDATE cart_items SET quantity = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND user_id = $3
+       RETURNING *`,
+      [quantity, req.params.id, req.user!.id]
+    );
+    if (result.rows.length === 0) {
+      throw new NotFoundError('Cart item');
+    }
+    return sendSuccess(res, result.rows[0]);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.delete('/cart/:id', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await db.query(
+      `DELETE FROM cart_items WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [req.params.id, req.user!.id]
+    );
+    if (result.rows.length === 0) {
+      throw new NotFoundError('Cart item');
+    }
+    return sendSuccess(res, { removed: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.delete('/cart', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await db.query(`DELETE FROM cart_items WHERE user_id = $1`, [req.user!.id]);
+    return sendSuccess(res, { cleared: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ==========================================
 // 4. CUSTOMER ORDER ROUTES
 // ==========================================
 v1Router.post('/orders', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const order = await OrderService.createOrder(req.user!.id, req.body);
+    const order = await OrderService.createOrder(req.user!.id, req.body, getCorrelationId(req));
     return sendSuccess(res, order, 201);
   } catch (err) {
     next(err);
@@ -261,7 +447,13 @@ v1Router.get('/orders/:id', authenticateJwt, async (req: Request, res: Response,
 
 v1Router.post('/orders/:id/cancel', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const order = await OrderService.updateOrderStatus(req.params.id, 'CANCELLED', req.user!.id);
+    const order = await OrderService.updateOrderStatus(
+      req.params.id,
+      'CANCELLED',
+      req.user!.id,
+      req.pharmacyId,
+      req.user!.role
+    );
     return sendSuccess(res, order);
   } catch (err) {
     next(err);
@@ -327,7 +519,7 @@ v1Router.get('/pharmacy/orders/:id', authenticateJwt, requirePharmacyStaff, asyn
 
 v1Router.post('/pharmacy/orders/:id/accept', authenticateJwt, requirePharmacyStaff, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const order = await OrderService.acceptOrder(req.params.id, req.user!.id, req.pharmacyId!);
+    const order = await OrderService.acceptOrder(req.params.id, req.user!.id, req.pharmacyId!, getCorrelationId(req));
     return sendSuccess(res, order);
   } catch (err) {
     next(err);
@@ -341,7 +533,8 @@ v1Router.post('/pharmacy/orders/:id/reject', authenticateJwt, requirePharmacySta
       req.params.id,
       req.user!.id,
       req.pharmacyId!,
-      rejection_reason
+      rejection_reason,
+      getCorrelationId(req)
     );
     return sendSuccess(res, order);
   } catch (err) {
@@ -357,7 +550,9 @@ v1Router.post('/pharmacy/orders/:id/status', authenticateJwt, requirePharmacySta
       req.params.id,
       status,
       req.user!.id,
-      req.pharmacyId
+      req.pharmacyId,
+      req.user!.role,
+      getCorrelationId(req)
     );
     return sendSuccess(res, order);
   } catch (err) {
@@ -390,7 +585,7 @@ v1Router.post('/inventory/confirm', authenticateJwt, requirePharmacyStaff, async
       unit_price_minor: unit_price_minor ? Number(unit_price_minor) : undefined,
       note,
       actor_user_id: req.user!.id,
-    });
+    }, getCorrelationId(req));
     return sendSuccess(res, inv);
   } catch (err) {
     next(err);
@@ -411,7 +606,9 @@ v1Router.post('/inventory/import', authenticateJwt, requirePharmacyStaff, async 
     const result = await IntegrationService.processFileImport(
       req.pharmacyId!,
       importRows,
-      req.user!.id
+      req.user!.id,
+      undefined,
+      getCorrelationId(req)
     );
     return sendSuccess(res, result);
   } catch (err) {
@@ -495,9 +692,7 @@ v1Router.post('/notifications/:id/retry', authenticateJwt, async (req: Request, 
 // ==========================================
 v1Router.get('/prescriptions/pending', authenticateJwt, requireRoles('PHARMACY_ADMIN', 'PHARMACY_STAFF'), requirePharmacyStaff, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const prescriptions = await PrescriptionService.listPendingForPharmacy(
-      req.user?.role === 'PLATFORM_OPS' ? undefined : req.pharmacyId
-    );
+    const prescriptions = await PrescriptionService.listPendingForPharmacy(req.pharmacyId!);
     return sendSuccess(res, prescriptions);
   } catch (err) {
     next(err);
@@ -506,7 +701,7 @@ v1Router.get('/prescriptions/pending', authenticateJwt, requireRoles('PHARMACY_A
 
 v1Router.post('/prescriptions', authenticateJwt, handlePrescriptionUpload, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const prescription = await PrescriptionService.uploadPrescriptionFile(req.user!.id, req.body.order_id, req.file!);
+    const prescription = await PrescriptionService.uploadPrescriptionFile(req.user!.id, req.body.order_id, req.file!, getCorrelationId(req));
     return sendSuccess(res, prescription, 201);
   } catch (err) {
     next(err);
@@ -526,6 +721,29 @@ v1Router.get('/prescriptions/:id', authenticateJwt, async (req: Request, res: Re
     next(err);
   }
 });
+
+/**
+ * Platform Ops: Trigger prescription retention cleanup according to statutory retention rules.
+ */
+v1Router.post(
+  '/prescriptions/retention-purge',
+  authenticateJwt,
+  requireRoles('PLATFORM_OPS'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { retention_days, dry_run } = req.body || {};
+      const result = await PrescriptionService.purgeExpiredPrescriptions({
+        cancelledOrRejectedRetentionDays: retention_days ? Number(retention_days) : undefined,
+        dryRun: Boolean(dry_run),
+        actorUserId: req.user!.id,
+        correlationId: getCorrelationId(req),
+      });
+      return sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 v1Router.get('/prescriptions/:id/file', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -553,7 +771,8 @@ v1Router.post('/prescriptions/:id/review', authenticateJwt, requireRoles('PHARMA
       req.params.id,
       req.user!.id,
       req.pharmacyId!,
-      req.body
+      req.body,
+      getCorrelationId(req)
     );
     return sendSuccess(res, prescription);
   } catch (err) {
@@ -572,19 +791,19 @@ v1Router.get('/pharmacy/staff', authenticateJwt, requirePharmacyAdmin, async (re
 
 v1Router.post('/pharmacy/staff/invite', authenticateJwt, requirePharmacyAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    return sendSuccess(res, await PharmacyService.inviteStaff(req.pharmacyId!, req.user!.id, req.body), 201);
+    return sendSuccess(res, await PharmacyService.inviteStaff(req.pharmacyId!, req.user!.id, req.body, getCorrelationId(req)), 201);
   } catch (err) { next(err); }
 });
 
 v1Router.patch('/pharmacy/staff/:userId', authenticateJwt, requirePharmacyAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    return sendSuccess(res, await PharmacyService.updateStaffMember(req.pharmacyId!, req.user!.id, req.params.userId, req.body));
+    return sendSuccess(res, await PharmacyService.updateStaffMember(req.pharmacyId!, req.user!.id, req.params.userId, req.body, getCorrelationId(req)));
   } catch (err) { next(err); }
 });
 
 v1Router.delete('/pharmacy/staff/:userId', authenticateJwt, requirePharmacyAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    await PharmacyService.removeStaffMember(req.pharmacyId!, req.user!.id, req.params.userId);
+    await PharmacyService.removeStaffMember(req.pharmacyId!, req.user!.id, req.params.userId, getCorrelationId(req));
     return sendSuccess(res, { removed: true });
   } catch (err) { next(err); }
 });
@@ -624,7 +843,7 @@ v1Router.get('/pharmacy/compliance-documents', authenticateJwt, requirePharmacyA
  * Stream a compliance document file.
  * PLATFORM_OPS can view any doc; PHARMACY_ADMIN can only view their own.
  */
-v1Router.get('/compliance-documents/:id/file', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+v1Router.get('/compliance-documents/:id/file', authenticateJwt, requireRoles('PLATFORM_OPS', 'PHARMACY_ADMIN'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { buffer, mimeType } = await ComplianceService.streamDocumentFile(
       req.params.id,

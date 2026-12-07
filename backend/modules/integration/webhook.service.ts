@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import crypto from 'node:crypto';
 import { db } from '../../database/connection.js';
 import { PosWebhookAdapter } from './adapters/base.adapter.js';
 import { PrimeCareAdapter } from './adapters/primecare.adapter.js';
@@ -61,13 +62,31 @@ export class WebhookService {
     const pharmacy = pharmacyRes.rows[0];
     pharmacyId = pharmacy.id;
 
-    // 3. Lookup connection & verify HMAC signature if secret configured
+    // 3. Lookup connection & verify cryptographic HMAC signature or pre-shared API key
     const connRes = await db.query(
-      `SELECT * FROM integration_connections WHERE pharmacy_id = $1 AND LOWER(provider_name) = LOWER($2) LIMIT 1`,
+      `SELECT * FROM integration_connections WHERE pharmacy_id = $1 AND LOWER(provider_name) = LOWER($2) AND status = 'CONNECTED' LIMIT 1`,
       [pharmacyId, providerName]
     );
 
-    let connection = connRes.rows[0];
+    const connection = connRes.rows[0];
+    if (!connection) {
+      throw new UnauthorizedError(
+        `No active integration connection configured for pharmacy "${pharmacy.display_name}" and provider "${providerName}". Webhook rejected.`
+      );
+    }
+
+    if (!connection.credentials_ref) {
+      throw new UnauthorizedError(
+        `Integration connection for provider "${providerName}" has no credentials or secret configured.`
+      );
+    }
+
+    let secret = connection.credentials_ref;
+    try {
+      const creds = JSON.parse(connection.credentials_ref);
+      secret = creds.webhook_secret || creds.secret || creds.api_key || connection.credentials_ref;
+    } catch {}
+
     const signatureHeader = (
       headers['x-hub-signature-256'] ||
       headers['x-signature'] ||
@@ -77,32 +96,22 @@ export class WebhookService {
 
     const apiKeyHeader = (headers['x-api-key'] || headers['x-pharmalink-token']) as string | undefined;
 
-    if (connection && connection.credentials_ref) {
-      let secret = connection.credentials_ref;
-      try {
-        const creds = JSON.parse(connection.credentials_ref);
-        secret = creds.webhook_secret || creds.secret || creds.api_key || connection.credentials_ref;
-      } catch {}
-
-      if (signatureHeader) {
-        const isValid = adapter.verifySignature(rawBody, signatureHeader, secret);
-        if (!isValid) {
-          throw new UnauthorizedError('HMAC-SHA256 signature verification failed.');
-        }
-      } else if (apiKeyHeader && apiKeyHeader !== secret) {
-        throw new UnauthorizedError('Webhook API key does not match configured connection secret.');
-      }
+    if (!signatureHeader && !apiKeyHeader) {
+      throw new UnauthorizedError('Missing required webhook signature or authentication header.');
     }
 
-    // If no connection recorded yet, record the new connection
-    if (!connection) {
-      const newConnId = uuidv4();
-      await db.query(
-        `INSERT INTO integration_connections (
-          id, pharmacy_id, provider_name, provider_type, status, last_sync_at, created_at, updated_at
-        ) VALUES ($1, $2, $3, 'POS_API', 'CONNECTED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-        [newConnId, pharmacyId, providerName.toLowerCase()]
-      );
+    if (signatureHeader) {
+      const isValid = adapter.verifySignature(rawBody, signatureHeader, secret);
+      if (!isValid) {
+        throw new UnauthorizedError('HMAC-SHA256 signature verification failed.');
+      }
+    } else if (apiKeyHeader) {
+      const bufExpected = Buffer.from(secret);
+      const bufActual = Buffer.from(apiKeyHeader);
+      const isMatch = bufExpected.length === bufActual.length && crypto.timingSafeEqual(bufExpected, bufActual);
+      if (!isMatch) {
+        throw new UnauthorizedError('Webhook API key does not match configured connection secret.');
+      }
     }
 
     // 4. Ingest inventory observations

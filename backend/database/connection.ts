@@ -91,10 +91,26 @@ class DatabaseConnection {
     } catch (err) {
       if (!isServerless) {
         const lockFileExists = fs.existsSync(path.join(dataDir, 'postmaster.pid'));
+        const autoRecover = process.env.PGLITE_AUTO_RECOVER === 'true';
+
+        if (autoRecover && fs.existsSync(dataDir)) {
+          const backupDir = `${dataDir}.corrupted.${Date.now()}`;
+          console.warn(`[Database] PGLITE_AUTO_RECOVER is enabled. Moving corrupted database directory to ${backupDir} and reinitializing fresh store...`);
+          try {
+            fs.renameSync(dataDir, backupDir);
+            fs.mkdirSync(dataDir, { recursive: true });
+            this.pgliteInstance = await initPGlite(dataDir);
+            this.isPGlite = true;
+            return this.wrapPGlite(this.pgliteInstance);
+          } catch (recoverErr) {
+            console.error('[Database] Automatic recovery failed:', recoverErr);
+          }
+        }
+
         const detail = lockFileExists
           ? ' A PGlite lock file is present, but it may be stale after an abnormal shutdown. This file alone cannot confirm that another server is active.'
           : ' Check the directory permissions and database files.';
-        console.error(`[Database] Persistent PGlite could not open ${dataDir}.${detail} Verify no other process is using the directory before recovery. You can set PGLITE_DATA_DIR to use a separate database directory.`, err);
+        console.error(`[Database] Persistent PGlite could not open ${dataDir}.${detail} Verify no other process is using the directory before recovery. You can set PGLITE_DATA_DIR to use a separate database directory, or set PGLITE_AUTO_RECOVER=true to automatically backup and re-initialize corrupted local data.`, err);
         throw err;
       }
       console.warn('[Database] Persistent PGlite failed in serverless storage; falling back to in-memory mode:', err);

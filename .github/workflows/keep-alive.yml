@@ -1,0 +1,26 @@
+name: Render Server Keep-Alive Bot
+
+on:
+  schedule:
+    # Render free tier sleeps after 15 mins of inactivity. Ping every 10 mins.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    name: Ping Render Health Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping PharmaLink API Health Endpoint
+        run: |
+          echo "Pinging PharmaLink API health check on Render..."
+          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" --max-time 45 "https://pharmalink-api-xey4.onrender.com/health")
+          echo "HTTP Status Code: $HTTP_STATUS"
+          echo "Response Body:"
+          cat response.json || true
+          echo ""
+          if [ "$HTTP_STATUS" -eq 200 ]; then
+            echo "✅ Server is hot and operational."
+          else
+            echo "⚠️ Server returned non-200 status code: $HTTP_STATUS"
+          fi

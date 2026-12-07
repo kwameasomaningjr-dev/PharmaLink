@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { NotFoundError } from '../../common/errors.js';
 import { SyncStatus } from '../../common/types.js';
 import { OrderService } from '../order/order.service.js';
+import { PrescriptionService } from '../prescription/prescription.service.js';
 
 export interface CronRunSummary {
   started_at: string;
@@ -74,22 +75,31 @@ export class IntegrationCronService {
   }
 
   /**
-   * Sweeps expired orders and reservations
+   * Sweeps expired orders, reservations, and expired prescription files under retention policy
    */
-  public static async runExpirationSweeps(): Promise<{ expired_orders: number; expired_reservations: number }> {
+  public static async runExpirationSweeps(): Promise<{
+    expired_orders: number;
+    expired_reservations: number;
+    purged_prescriptions: number;
+  }> {
     const lockRun = await db.withAdvisoryLock(48001, async () => {
-      const [expiredOrders, expiredReservations] = await Promise.all([
+      const [expiredOrders, expiredReservations, purgeResult] = await Promise.all([
         OrderService.sweepExpiredOrders(),
         OrderService.sweepExpiredReservations(),
+        PrescriptionService.purgeExpiredPrescriptions().catch((err) => {
+          console.error('[IntegrationCronService] Error during prescription purge sweep:', err);
+          return { purged: 0 };
+        }),
       ]);
       return {
         expired_orders: expiredOrders,
         expired_reservations: expiredReservations,
+        purged_prescriptions: purgeResult.purged,
       };
     });
 
     if (!lockRun.acquired || !lockRun.result) {
-      return { expired_orders: 0, expired_reservations: 0 };
+      return { expired_orders: 0, expired_reservations: 0, purged_prescriptions: 0 };
     }
     return lockRun.result;
   }

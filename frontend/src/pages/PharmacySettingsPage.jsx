@@ -1,11 +1,14 @@
 import React from 'react';
+import { Icon } from '../components/common/Icon';
 
 export function PharmacySettingsPage({ pharmacyData, onOpenCsvImport }) {
   return (
     <div className="admin-page">
       <div className="admin-page-header">
         <div>
-          <span className="admin-eyebrow">🏥 PHARMACY OPERATIONS</span>
+          <span className="admin-eyebrow" style={{ display: 'inline-flex', alignItems: 'center' }}>
+            <Icon name="hospital" size={13} style={{ marginRight: '4px' }} /> PHARMACY OPERATIONS
+          </span>
           <h1>Pharmacy settings</h1>
           <p>Review the pharmacy profile and operational configuration used for fulfillment.</p>
         </div>

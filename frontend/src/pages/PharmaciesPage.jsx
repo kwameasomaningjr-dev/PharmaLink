@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { PharmacyRadarMap } from '../components/PharmacyRadarMap';
+import { Icon } from '../components/common/Icon';
 
 export function PharmaciesPage({
   pharmacies = [],
@@ -82,7 +83,9 @@ export function PharmaciesPage({
           marginBottom: '1.5rem'
         }}>
           <div style={{ flex: '1 1 280px', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <span style={{ fontSize: '1.2rem', color: 'var(--text-muted)' }}>🔍</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--text-muted)' }}>
+              <Icon name="search" size={16} />
+            </span>
             <input
               type="text"
               className="hero-search-input"
@@ -108,7 +111,7 @@ export function PharmaciesPage({
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: '0.35rem' }}>
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${selectedFulfillment === 'ALL' ? 'btn-outline' : 'btn-secondary'}`}
@@ -123,7 +126,7 @@ export function PharmaciesPage({
                 style={{ fontSize: '0.76rem' }}
                 onClick={() => setSelectedFulfillment('DELIVERY')}
               >
-                🚚 Delivery
+                <Icon name="truck" size={13} style={{ marginRight: '4px' }} /> Delivery
               </button>
               <button
                 type="button"
@@ -131,7 +134,7 @@ export function PharmaciesPage({
                 style={{ fontSize: '0.76rem' }}
                 onClick={() => setSelectedFulfillment('PICKUP')}
               >
-                📦 Pickup
+                <Icon name="package" size={13} style={{ marginRight: '4px' }} /> Pickup
               </button>
             </div>
 
@@ -152,13 +155,17 @@ export function PharmaciesPage({
         {/* Directory Grid */}
         {isLoading ? (
           <div className="empty-state">
-            <div className="empty-state-icon">⏳</div>
+            <div className="empty-state-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="clock" size={38} />
+            </div>
             <h3>Loading verified pharmacies...</h3>
             <p>Fetching licensed dispensary network in Ghana.</p>
           </div>
         ) : filteredPharmacies.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">🏥</div>
+            <div className="empty-state-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="hospital" size={38} />
+            </div>
             <h3>No verified pharmacies found</h3>
             <p>
               {pharmacySearch || selectedRegion !== 'ALL' || selectedFulfillment !== 'ALL'
@@ -192,8 +199,12 @@ export function PharmaciesPage({
               return (
                 <article className="pharmacy-directory-card" key={item.id}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                    <div className="pharmacy-directory-icon">🏥</div>
-                    <span className="badge badge-verified">✓ FDA Verified</span>
+                    <div className="pharmacy-directory-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="hospital" size={24} />
+                    </div>
+                    <span className="badge badge-verified">
+                      <Icon name="check" size={12} style={{ marginRight: '3px' }} /> FDA Verified
+                    </span>
                   </div>
                   <div>
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>{item.display_name}</h2>
@@ -202,26 +213,41 @@ export function PharmaciesPage({
                         {item.legal_name}
                       </p>
                     )}
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-                      📍 {item.address_line}, {item.city} {item.region ? `(${item.region})` : ''}
+                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Icon name="pin" size={13} />
+                      <span>{item.address_line}, {item.city} {item.region ? `(${item.region})` : ''}</span>
                     </p>
                     {item.phone && (
-                      <p style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 600, marginTop: '0.2rem' }}>
-                        📞 {item.phone}
+                      <p style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 600, marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Icon name="phone" size={13} />
+                        <span>{item.phone}</span>
                       </p>
                     )}
                   </div>
                   <div className="pharmacy-directory-meta">
-                    <span>📍 {item.distance_km !== null && item.distance_km !== undefined ? `${Number(item.distance_km).toFixed(1)} km away` : `Near ${location?.name || 'Accra'}`}</span>
-                    <span>🕒 {hours.mon_fri || 'Mon-Sat: 08:00 - 20:00'}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <Icon name="pin" size={12} />
+                      {item.distance_km !== null && item.distance_km !== undefined ? `${Number(item.distance_km).toFixed(1)} km away` : `Near ${location?.name || 'Accra'}`}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <Icon name="clock" size={12} />
+                      {hours.mon_fri || 'Mon-Sat: 08:00 - 20:00'}
+                    </span>
                   </div>
                   <div className="pharmacy-directory-meta">
-                    <span>📦 Pickup {fulfillment.pickup !== false ? 'Available' : 'Unavailable'}</span>
-                    <span>🚚 Delivery {fulfillment.delivery ? 'Available' : 'Unavailable'}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <Icon name="package" size={12} />
+                      Pickup {fulfillment.pickup !== false ? 'Available' : 'Unavailable'}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <Icon name="truck" size={12} />
+                      Delivery {fulfillment.delivery ? 'Available' : 'Unavailable'}
+                    </span>
                   </div>
                   {item.license_number && (
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', background: 'var(--surface)', padding: '0.3rem 0.5rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
-                      🛡️ License: <strong>{item.license_number}</strong>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', background: 'var(--surface)', padding: '0.3rem 0.5rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Icon name="shieldCheck" size={12} />
+                      <span>License: <strong>{item.license_number}</strong></span>
                     </div>
                   )}
                   <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>

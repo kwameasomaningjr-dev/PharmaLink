@@ -1,4 +1,5 @@
 import React from 'react';
+import { Icon } from './common/Icon';
 
 export function OrderTimelineTracker({ order }) {
   if (!order) return null;
@@ -7,10 +8,10 @@ export function OrderTimelineTracker({ order }) {
   const isPickup = order.fulfillment_type === 'PICKUP';
 
   const steps = [
-    { key: 'PENDING', label: 'Order Placed', icon: '📝' },
-    { key: 'ACCEPTED', label: 'Dispensary Confirmed', icon: '🧪' },
-    { key: isPickup ? 'READY' : 'OUT_FOR_DELIVERY', label: isPickup ? 'Ready for Pickup' : 'Rider Dispatched', icon: isPickup ? '📦' : '🚚' },
-    { key: 'COMPLETED', label: isPickup ? 'Collected' : 'Delivered', icon: '✅' },
+    { key: 'PENDING', label: 'Order Placed', icon: 'fileText' },
+    { key: 'ACCEPTED', label: 'Dispensary Confirmed', icon: 'flask' },
+    { key: isPickup ? 'READY' : 'OUT_FOR_DELIVERY', label: isPickup ? 'Ready for Pickup' : 'Rider Dispatched', icon: isPickup ? 'package' : 'truck' },
+    { key: 'COMPLETED', label: isPickup ? 'Collected' : 'Delivered', icon: 'checkCircle' },
   ];
 
   const statusRank = {
@@ -66,8 +67,8 @@ export function OrderTimelineTracker({ order }) {
               key={s.key}
               className={`order-tracker-step ${isDone ? 'completed' : ''} ${isCurrent ? 'active' : ''}`}
             >
-              <div className="order-tracker-step-dot">
-                {isDone ? '✓' : s.icon}
+              <div className="order-tracker-step-dot" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {isDone ? <Icon name="check" size={13} /> : <Icon name={s.icon} size={13} />}
               </div>
               <span className="order-tracker-step-label">{s.label}</span>
             </div>
@@ -87,7 +88,9 @@ export function OrderTimelineTracker({ order }) {
           gap: '0.65rem',
           fontSize: '0.82rem'
         }}>
-          <div style={{ fontSize: '1.25rem' }}>🏍️</div>
+          <div style={{ display: 'flex', alignItems: 'center', color: 'var(--primary)' }}>
+            <Icon name="bike" size={22} />
+          </div>
           <div>
             <strong>Assigned Courier: Kwame Osei (Express Dispatch)</strong>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>

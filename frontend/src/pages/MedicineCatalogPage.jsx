@@ -1,4 +1,5 @@
 import React from 'react';
+import { Icon } from '../components/common/Icon';
 
 export function MedicineCatalogPage({
   searchResults = [],
@@ -55,13 +56,17 @@ export function MedicineCatalogPage({
         </p>
         
         <form className="catalog-search" onSubmit={(event) => { event.preventDefault(); onSearch(searchQuery); }}>
-          <span aria-hidden="true" style={{ fontSize: '1.2rem', marginLeft: '0.4rem', color: 'var(--text-muted)' }}>🔍</span>
-          <input
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder={selectedPharmacyFilter ? `Search medicines in ${selectedPharmacyFilter.display_name}...` : "Search by generic name, brand name, or symptom (e.g., Paracetamol, Amoxicillin)..."}
-            aria-label="Search medicines"
-          />
+          <div className="catalog-search-field">
+            <span aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--text-muted)', flexShrink: 0 }}>
+              <Icon name="search" size={18} />
+            </span>
+            <input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder={selectedPharmacyFilter ? `Search medicines in ${selectedPharmacyFilter.display_name}...` : "Search by generic name, brand name, or symptom (e.g., Paracetamol, Amoxicillin)..."}
+              aria-label="Search medicines"
+            />
+          </div>
           <button type="submit" className="btn btn-primary">{isSearching ? 'Searching...' : 'Search'}</button>
         </form>
       </section>
@@ -82,18 +87,31 @@ export function MedicineCatalogPage({
             boxShadow: 'var(--shadow-sm)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-              <div style={{ fontSize: '1.75rem', background: 'var(--card-alt)', padding: '0.5rem', borderRadius: 'var(--radius-md)' }}>🏥</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '42px', height: '42px', background: 'var(--card-alt)', borderRadius: 'var(--radius-md)', color: 'var(--primary)' }}>
+                <Icon name="hospital" size={24} />
+              </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>
                     {selectedPharmacyFilter.display_name}
                   </h3>
-                  <span className="badge badge-verified">✓ FDA Verified</span>
+                  <span className="badge badge-verified">
+                    <Icon name="check" size={12} style={{ marginRight: '3px' }} /> FDA Verified
+                  </span>
                 </div>
-                <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: '0.2rem 0 0 0' }}>
-                  📍 {selectedPharmacyFilter.address_line}, {selectedPharmacyFilter.city} {selectedPharmacyFilter.region ? `(${selectedPharmacyFilter.region})` : ''}
-                  {selectedPharmacyFilter.phone ? ` • 📞 ${selectedPharmacyFilter.phone}` : ''}
-                  {selectedPharmacyFilter.license_number ? ` • License: ${selectedPharmacyFilter.license_number}` : ''}
+                <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: '0.2rem 0 0 0', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <Icon name="pin" size={13} />
+                  <span>{selectedPharmacyFilter.address_line}, {selectedPharmacyFilter.city} {selectedPharmacyFilter.region ? `(${selectedPharmacyFilter.region})` : ''}</span>
+                  {selectedPharmacyFilter.phone && (
+                    <>
+                      <span>•</span>
+                      <Icon name="phone" size={13} />
+                      <span>{selectedPharmacyFilter.phone}</span>
+                    </>
+                  )}
+                  {selectedPharmacyFilter.license_number && (
+                    <span>• License: {selectedPharmacyFilter.license_number}</span>
+                  )}
                 </p>
               </div>
             </div>
@@ -102,7 +120,7 @@ export function MedicineCatalogPage({
               className="btn btn-outline btn-sm"
               onClick={onClearPharmacyFilter}
             >
-              ✕ Browse all pharmacies
+              <Icon name="x" size={13} style={{ marginRight: '4px' }} /> Browse all pharmacies
             </button>
           </div>
         )}
@@ -143,7 +161,9 @@ export function MedicineCatalogPage({
         {catalog.length === 0 ? (
           selectedPharmacyFilter ? (
             <div className="empty-state">
-              <div className="empty-state-icon">🏥</div>
+              <div className="empty-state-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                <Icon name="hospital" size={38} />
+              </div>
               <h3>No available stock in {selectedPharmacyFilter.display_name}</h3>
               <p>
                 This dispensary is an accredited partner on PharmaLink but currently has no inventory in stock matching your search.
@@ -161,13 +181,15 @@ export function MedicineCatalogPage({
                   className="btn btn-secondary"
                   onClick={() => onUploadRx && onUploadRx(selectedPharmacyFilter)}
                 >
-                  📄 Upload Doctor's Prescription
+                  <Icon name="prescription" size={15} style={{ marginRight: '5px' }} /> Upload Doctor's Prescription
                 </button>
               </div>
             </div>
           ) : (
             <div className="empty-state">
-              <div className="empty-state-icon">🔎</div>
+              <div className="empty-state-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                <Icon name="search" size={38} />
+              </div>
               <h3>No medicines found</h3>
               <p>Try searching for another generic name, brand, or broad symptom category.</p>
             </div>
@@ -187,7 +209,11 @@ export function MedicineCatalogPage({
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
                       <span className={`badge ${bestOption.availability_state === 'VERIFIED' ? 'badge-verified' : bestOption.availability_state === 'LIKELY' ? 'badge-likely' : 'badge-uncertain'}`}>
-                        {bestOption.availability_state === 'VERIFIED' ? '✓ Verified' : '⚡ Likely'}
+                        {bestOption.availability_state === 'VERIFIED' ? (
+                          <><Icon name="check" size={12} style={{ marginRight: '3px' }} /> Verified</>
+                        ) : (
+                          <><Icon name="zap" size={12} style={{ marginRight: '3px' }} /> Likely</>
+                        )}
                       </span>
                       <span className={`badge ${requiresPrescription ? 'badge-rx' : 'badge-otc'}`}>
                         {requiresPrescription ? 'Rx Required' : 'OTC'}
@@ -203,36 +229,48 @@ export function MedicineCatalogPage({
                     </p>
 
                     <div className="pharmacy-match-pill">
-                      <div className="name">🏥 {bestOption.pharmacy.display_name}</div>
-                      <div className="meta">
-                        <span>📍 {bestOption.distance_km?.toFixed(1) || 'Distance unavailable'} {bestOption.distance_km ? 'km away' : ''}</span> · <span>🕒 {bestOption.freshness}</span>
+                      <div className="name" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Icon name="hospital" size={13} />
+                        <span>{bestOption.pharmacy.display_name}</span>
                       </div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 700, marginTop: '3px' }}>
-                        ● {bestOption.customer_status || (bestOption.availability_state === 'VERIFIED' ? 'Verified in stock' : 'Likely in stock')}
+                      <div className="meta" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                          <Icon name="pin" size={12} />
+                          {bestOption.distance_km?.toFixed(1) || 'Distance unavailable'} {bestOption.distance_km ? 'km away' : ''}
+                        </span>
+                        <span>·</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                          <Icon name="clock" size={12} />
+                          {bestOption.freshness}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 700, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor' }}></span>
+                        <span>{bestOption.customer_status || (bestOption.availability_state === 'VERIFIED' ? 'Verified in stock' : 'Likely in stock')}</span>
                       </div>
                     </div>
                   </div>
 
                   <div className="catalog-card-footer">
-                    <div>
+                    <div className="catalog-card-pricing">
                       <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', fontWeight: 700 }}>Starting from</div>
                       <div className="price-tag">GHS {(entry.lowestPrice / 100).toFixed(2)}</div>
                     </div>
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <div className="catalog-card-actions">
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
                         onClick={() => onViewDetails && onViewDetails(entry)}
                         title="View clinical info, dosage calculator, and generic alternatives"
                       >
-                        🧮 Dosage & Alt
+                        <Icon name="calculator" size={13} style={{ marginRight: '4px' }} /> Dosage & Alt
                       </button>
                       <button
                         type="button"
                         className={`btn ${inCartQty > 0 ? 'btn-secondary' : 'btn-primary'} btn-sm`}
                         onClick={() => onAddToCart(bestOption)}
                       >
-                        {inCartQty > 0 ? `In Cart (${inCartQty}) +` : '+ Add'}
+                        {inCartQty > 0 ? `In Cart (${inCartQty}) +` : <><Icon name="plus" size={13} style={{ marginRight: '3px' }} /> Add</>}
                       </button>
                     </div>
                   </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Icon } from './common/Icon';
 
 export function PlatformAnalyticsHeatmap({ pharmacies = [], auditLogs = [], onVerifyPharmacy }) {
   const [selectedMetric, setSelectedMetric] = useState('demand');
@@ -17,24 +18,27 @@ export function PlatformAnalyticsHeatmap({ pharmacies = [], auditLogs = [], onVe
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
         <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-xl)', padding: '1.25rem', boxShadow: 'var(--shadow-xs)' }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Total Verified Dispensaries</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--primary)', marginTop: '0.35rem' }}>
-            {pharmacies.filter(p => p.verification_status === 'VERIFIED').length} 🏥
+          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--primary)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {pharmacies.filter(p => p.verification_status === 'VERIFIED').length}
+            <Icon name="hospital" size={22} style={{ color: 'var(--primary)' }} />
           </div>
-          <div style={{ fontSize: '0.78rem', color: '#10b981', marginTop: '0.2rem' }}>Ghana Pharmacy Council Accredited</div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--primary)', marginTop: '0.2rem' }}>Ghana Pharmacy Council Accredited</div>
         </div>
 
         <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-xl)', padding: '1.25rem', boxShadow: 'var(--shadow-xs)' }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Pending Verifications</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--warning)', marginTop: '0.35rem' }}>
-            {pharmacies.filter(p => p.verification_status === 'PENDING').length} ⏳
+          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--warning)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {pharmacies.filter(p => p.verification_status === 'PENDING').length}
+            <Icon name="hourglass" size={22} style={{ color: 'var(--warning)' }} />
           </div>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Awaiting license checks</div>
         </div>
 
         <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-xl)', padding: '1.25rem', boxShadow: 'var(--shadow-xs)' }}>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>National Stock Fill Rate</div>
-          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#0284c7', marginTop: '0.35rem' }}>
-            91.4% 📈
+          <div style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--info)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            91.4%
+            <Icon name="barChart" size={22} style={{ color: 'var(--info)' }} />
           </div>
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Across 16 regions</div>
         </div>
@@ -44,7 +48,9 @@ export function PlatformAnalyticsHeatmap({ pharmacies = [], auditLogs = [], onVe
       <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-xl)', padding: '1.5rem', marginBottom: '1.5rem', boxShadow: 'var(--shadow-xs)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>📊 Ghana Regional Medicine Demand & Stock Coverage</h3>
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <Icon name="barChart" size={18} style={{ color: 'var(--primary)' }} /> Ghana Regional Medicine Demand & Stock Coverage
+            </h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>Search traffic density & fulfillment efficiency by region</p>
           </div>
           <span className="badge badge-verified">Live Telemetry</span>
@@ -55,7 +61,9 @@ export function PlatformAnalyticsHeatmap({ pharmacies = [], auditLogs = [], onVe
             <div key={rm.region} style={{ background: 'var(--card-alt)', padding: '1rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
                 <div>
-                  <strong style={{ fontSize: '0.95rem' }}>📍 {rm.region}</strong>
+                  <strong style={{ fontSize: '0.95rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <Icon name="pin" size={13} /> {rm.region}
+                  </strong>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '8px' }}>
                     Top Searches: <em>{rm.topMeds}</em>
                   </span>
@@ -71,7 +79,7 @@ export function PlatformAnalyticsHeatmap({ pharmacies = [], auditLogs = [], onVe
                 <div style={{
                   width: `${rm.searchShare}%`,
                   height: '100%',
-                  background: 'linear-gradient(90deg, #059669 0%, #10b981 100%)',
+                  background: 'linear-gradient(90deg, var(--primary) 0%, #3D5947 100%)',
                   borderRadius: '4px'
                 }} />
               </div>

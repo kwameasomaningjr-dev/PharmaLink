@@ -19,6 +19,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { AvailabilityEngine } from '../availability/availability.engine.js';
 import { NotificationService } from '../notification/notification.service.js';
 import { PaymentService } from '../payment/payment.service.js';
+import { PrescriptionService } from '../prescription/prescription.service.js';
 
 export interface CreateOrderItemInput {
   medicine_id: string;
@@ -54,7 +55,7 @@ export class OrderService {
    * Customer creates an order in PENDING status.
    * Stock is NOT permanently reserved yet.
    */
-  public static async createOrder(customerId: string, input: CreateOrderInput): Promise<Order> {
+  public static async createOrder(customerId: string, input: CreateOrderInput, correlationId?: string): Promise<Order> {
     if (!input.pharmacy_id || !input.items || input.items.length === 0) {
       throw new ValidationError('Pharmacy ID and at least one order item are required.');
     }
@@ -92,26 +93,41 @@ export class OrderService {
         line_total_minor: number;
       }[] = [];
 
+      // Consolidate duplicate items for the same medicine_id
+      const consolidatedItems = new Map<string, number>();
       for (const item of input.items) {
+        if (!item.medicine_id) {
+          throw new ValidationError('Medicine ID is required for each order item.');
+        }
         if (!item.quantity || item.quantity <= 0) {
           throw new ValidationError('Quantity must be greater than zero.');
         }
+        consolidatedItems.set(
+          item.medicine_id,
+          (consolidatedItems.get(item.medicine_id) || 0) + item.quantity
+        );
+      }
 
+      for (const [medId, quantity] of consolidatedItems.entries()) {
         // Fetch medicine details
-        const medRes = await tx.query(`SELECT * FROM medicines WHERE id = $1`, [item.medicine_id]);
+        const medRes = await tx.query(`SELECT * FROM medicines WHERE id = $1`, [medId]);
         if (medRes.rowCount === 0) {
-          throw new NotFoundError(`Medicine ${item.medicine_id}`);
+          throw new NotFoundError(`Medicine ${medId}`);
         }
         const med = medRes.rows[0];
 
         // Fetch inventory price
         const invRes = await tx.query<Inventory>(
           `SELECT * FROM inventory WHERE pharmacy_id = $1 AND medicine_id = $2 AND status = 'ACTIVE'`,
-          [input.pharmacy_id, item.medicine_id]
+          [input.pharmacy_id, medId]
         );
 
-        const unitPriceMinor = invRes.rowCount > 0 ? invRes.rows[0].unit_price_minor : 1000;
-        const lineTotalMinor = unitPriceMinor * item.quantity;
+        if (invRes.rowCount === 0) {
+          throw new ValidationError(`Medicine (${med.generic_name}) is not carried or currently offered by this pharmacy.`);
+        }
+
+        const unitPriceMinor = invRes.rows[0].unit_price_minor;
+        const lineTotalMinor = unitPriceMinor * quantity;
         subtotalMinor += lineTotalMinor;
 
         const displayName = `${med.generic_name}${med.strength_value ? ` ${med.strength_value}${med.strength_unit || ''}` : ''} (${med.formulation})`;
@@ -120,7 +136,7 @@ export class OrderService {
           id: uuidv4(),
           medicine_id: med.id,
           display_name: displayName,
-          quantity: item.quantity,
+          quantity,
           unit_price_minor: unitPriceMinor,
           line_total_minor: lineTotalMinor,
         });
@@ -181,6 +197,7 @@ export class OrderService {
         eventType: 'ORDER_SUBMITTED',
         entityType: 'ORDER',
         entityId: orderId,
+        correlationId,
         metadata: {
           order_number: orderNumber,
           total_minor: totalMinor,
@@ -209,7 +226,7 @@ export class OrderService {
    * ATOMICALLY checks stock, creates reservation, decrements available stock, transitions to ACCEPTED.
    * Prevents race conditions! Throws HTTP 409 ORDER_NOT_ACCEPTABLE if stock was consumed.
    */
-  public static async acceptOrder(orderId: string, actorUserId: string, pharmacyId: string): Promise<Order> {
+  public static async acceptOrder(orderId: string, actorUserId: string, pharmacyId: string, correlationId?: string): Promise<Order> {
     return await db.transaction(async (tx) => {
       // 1. Fetch order with lock
       const orderRes = await tx.query<Order>(
@@ -267,25 +284,42 @@ export class OrderService {
         );
       }
 
-      // 3. For each item, lock inventory row and verify available-to-order stock
+      // 3. Consolidate required quantity per medicine and sort deterministically by medicine_id ASC
+      // to eliminate deadlock risk between concurrent orders with overlapping items.
+      const itemMap = new Map<string, { quantity: number; display_name: string }>();
       for (const item of itemsRes.rows) {
+        const existing = itemMap.get(item.medicine_id);
+        if (existing) {
+          existing.quantity += item.quantity;
+        } else {
+          itemMap.set(item.medicine_id, {
+            quantity: item.quantity,
+            display_name: item.display_name,
+          });
+        }
+      }
+
+      const sortedMedicineIds = Array.from(itemMap.keys()).sort();
+
+      for (const medId of sortedMedicineIds) {
+        const itemAgg = itemMap.get(medId)!;
         const invRes = await tx.query<Inventory>(
           `SELECT * FROM inventory WHERE pharmacy_id = $1 AND medicine_id = $2 FOR UPDATE`,
-          [pharmacyId, item.medicine_id]
+          [pharmacyId, medId]
         );
 
         if (invRes.rowCount === 0) {
           throw new OrderNotAcceptableError(
-            `Medicine (${item.display_name}) is no longer in inventory.`
+            `Medicine (${itemAgg.display_name}) is no longer in inventory.`
           );
         }
 
         const inv = invRes.rows[0];
         const sellableStock = inv.observed_quantity - inv.reserved_quantity;
 
-        if (sellableStock < item.quantity) {
+        if (sellableStock < itemAgg.quantity) {
           throw new OrderNotAcceptableError(
-            `Insufficient stock for ${item.display_name}. Requested: ${item.quantity}, Available to order: ${Math.max(0, sellableStock)}.`
+            `Insufficient stock for ${itemAgg.display_name}. Requested: ${itemAgg.quantity}, Available to order: ${Math.max(0, sellableStock)}.`
           );
         }
 
@@ -296,11 +330,11 @@ export class OrderService {
         await tx.query(
           `INSERT INTO reservations (id, order_id, inventory_id, quantity, status, expires_at)
            VALUES ($1, $2, $3, $4, 'ACTIVE', $5)`,
-          [reservationId, orderId, inv.id, item.quantity, reservationExpiry.toISOString()]
+          [reservationId, orderId, inv.id, itemAgg.quantity, reservationExpiry.toISOString()]
         );
 
-        // 5. Update inventory reserved_quantity and available_quantity atomically
-        const newReserved = inv.reserved_quantity + item.quantity;
+        // 5. Update inventory reserved_quantity and available_quantity atomically with SQL-level condition guard
+        const newReserved = inv.reserved_quantity + itemAgg.quantity;
         const newAvailable = Math.max(0, inv.observed_quantity - newReserved);
 
         const newEval = AvailabilityEngine.evaluate({
@@ -311,15 +345,21 @@ export class OrderService {
           confirmedAt: inv.confirmed_at,
         });
 
-        await tx.query(
+        const updateRes = await tx.query(
           `UPDATE inventory SET
             reserved_quantity = $1,
             available_quantity = $2,
             availability_state = $3,
             updated_at = CURRENT_TIMESTAMP
-           WHERE id = $4`,
-          [newReserved, newAvailable, newEval.state, inv.id]
+           WHERE id = $4 AND (observed_quantity - reserved_quantity) >= $5`,
+          [newReserved, newAvailable, newEval.state, inv.id, itemAgg.quantity]
         );
+
+        if (updateRes.rowCount === 0) {
+          throw new OrderNotAcceptableError(
+            `Insufficient stock for ${itemAgg.display_name}. Another transaction reserved this stock concurrently.`
+          );
+        }
       }
 
       // 6. Transition order to ACCEPTED
@@ -339,6 +379,7 @@ export class OrderService {
         eventType: 'ORDER_ACCEPTED',
         entityType: 'ORDER',
         entityId: orderId,
+        correlationId,
         metadata: { order_number: order.order_number },
         client: tx,
       });
@@ -366,7 +407,8 @@ export class OrderService {
     orderId: string,
     actorUserId: string,
     pharmacyId: string,
-    rejectionReason: string
+    rejectionReason: string,
+    correlationId?: string
   ): Promise<Order> {
     if (!rejectionReason || rejectionReason.trim() === '') {
       throw new ValidationError('A rejection reason is required.');
@@ -374,7 +416,7 @@ export class OrderService {
 
     return await db.transaction(async (tx) => {
       const orderRes = await tx.query<Order>(
-        `SELECT * FROM orders WHERE id = $1`,
+        `SELECT * FROM orders WHERE id = $1 FOR UPDATE`,
         [orderId]
       );
 
@@ -419,6 +461,7 @@ export class OrderService {
         eventType: 'ORDER_REJECTED',
         entityType: 'ORDER',
         entityId: orderId,
+        correlationId,
         metadata: {
           rejection_reason: rejectionReason,
           auto_refunded: refundResult.refunded,
@@ -453,7 +496,9 @@ export class OrderService {
     orderId: string,
     targetStatus: OrderStatus,
     actorUserId: string,
-    pharmacyId?: string
+    pharmacyId?: string,
+    actorRole?: string,
+    correlationId?: string
   ): Promise<Order> {
     const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
       DRAFT: ['PENDING', 'CANCELLED'],
@@ -469,14 +514,31 @@ export class OrderService {
     };
 
     return await db.transaction(async (tx) => {
-      const orderRes = await tx.query<Order>(`SELECT * FROM orders WHERE id = $1`, [orderId]);
+      const orderRes = await tx.query<Order>(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
       if (orderRes.rowCount === 0) {
         throw new NotFoundError('Order');
       }
 
       const order = orderRes.rows[0];
-      if (pharmacyId && order.pharmacy_id !== pharmacyId) {
-        throw new ForbiddenError('Unauthorized access to this order.');
+
+      // Enforce caller role and tenant/customer ownership bounds
+      if (actorRole === 'PLATFORM_OPS') {
+        // Platform ops may perform authorized status transitions
+      } else if (actorRole === 'CUSTOMER' || (!actorRole && !pharmacyId)) {
+        if (order.customer_id !== actorUserId) {
+          throw new ForbiddenError('You do not have permission to modify this order.');
+        }
+        // Customers may only directly cancel orders while PENDING or DRAFT
+        if (targetStatus === 'CANCELLED' && order.status !== 'PENDING' && order.status !== 'DRAFT') {
+          throw new ConflictError(
+            'CANNOT_CANCEL_IN_PROGRESS',
+            `Orders in ${order.status} status cannot be cancelled directly by the customer. Please contact the dispensing pharmacy.`
+          );
+        }
+      } else if (actorRole === 'PHARMACY_STAFF' || actorRole === 'PHARMACY_ADMIN' || pharmacyId) {
+        if (pharmacyId && order.pharmacy_id !== pharmacyId) {
+          throw new ForbiddenError('Unauthorized access to this order.');
+        }
       }
 
       const validNext = allowedTransitions[order.status] || [];
@@ -487,11 +549,23 @@ export class OrderService {
         );
       }
 
+      // Clinical safety gate: If dispensing or completing an order with Rx medicines,
+      // verify that a licensed pharmacist approved the required prescription.
+      if (['READY', 'OUT_FOR_DELIVERY', 'COMPLETED'].includes(targetStatus)) {
+        const isPrescriptionApproved = await PrescriptionService.checkPrescriptionApproval(orderId, tx);
+        if (!isPrescriptionApproved) {
+          throw new ConflictError(
+            'PRESCRIPTION_VERIFICATION_REQUIRED',
+            'Cannot dispense prescription medications without verified pharmacist prescription approval.'
+          );
+        }
+      }
+
       // If cancelling, release reservations & reverse payment if paid online
       let refundResult = { refunded: false, amountMinor: 0 };
       if (targetStatus === 'CANCELLED') {
         await this.releaseOrderReservationsInternal(orderId, tx);
-        refundResult = await PaymentService.processOrderRefund(orderId, 'Order cancelled by customer or operator', tx) as any;
+        refundResult = await PaymentService.processOrderRefund(orderId, 'Order cancelled by customer or operator', tx, correlationId) as any;
       }
 
       // If completing, consume reservations and reduce physical stock
@@ -512,6 +586,7 @@ export class OrderService {
         eventType: `ORDER_${targetStatus}`,
         entityType: 'ORDER',
         entityId: orderId,
+        correlationId,
         metadata: {
           from: order.status,
           to: targetStatus,
@@ -539,24 +614,39 @@ export class OrderService {
    */
   private static async releaseOrderReservationsInternal(orderId: string, tx: TransactionClient): Promise<void> {
     const resRes = await tx.query<Reservation>(
-      `SELECT * FROM reservations WHERE order_id = $1 AND status = 'ACTIVE'`,
+      `SELECT * FROM reservations WHERE order_id = $1 AND status = 'ACTIVE' FOR UPDATE`,
       [orderId]
     );
 
-    for (const r of resRes.rows) {
-      await tx.query(
-        `UPDATE reservations SET status = 'RELEASED', released_at = CURRENT_TIMESTAMP WHERE id = $1`,
-        [r.id]
-      );
+    if (resRes.rowCount === 0) {
+      return;
+    }
 
+    // Mark reservations RELEASED
+    await tx.query(
+      `UPDATE reservations SET status = 'RELEASED', released_at = CURRENT_TIMESTAMP
+       WHERE order_id = $1 AND status = 'ACTIVE'`,
+      [orderId]
+    );
+
+    // Consolidate quantity per inventory_id and sort deterministically by inventory_id ASC
+    const qtyByInv = new Map<string, number>();
+    for (const r of resRes.rows) {
+      qtyByInv.set(r.inventory_id, (qtyByInv.get(r.inventory_id) || 0) + r.quantity);
+    }
+
+    const sortedInvIds = Array.from(qtyByInv.keys()).sort();
+
+    for (const invId of sortedInvIds) {
+      const releaseQty = qtyByInv.get(invId)!;
       const invRes = await tx.query<Inventory>(
-        `SELECT * FROM inventory WHERE id = $1`,
-        [r.inventory_id]
+        `SELECT * FROM inventory WHERE id = $1 FOR UPDATE`,
+        [invId]
       );
 
       if (invRes.rowCount > 0) {
         const inv = invRes.rows[0];
-        const newReserved = Math.max(0, inv.reserved_quantity - r.quantity);
+        const newReserved = Math.max(0, inv.reserved_quantity - releaseQty);
         const newAvailable = Math.max(0, inv.observed_quantity - newReserved);
 
         const newEval = AvailabilityEngine.evaluate({
@@ -586,35 +676,59 @@ export class OrderService {
    */
   private static async consumeOrderReservationsInternal(orderId: string, tx: TransactionClient): Promise<void> {
     const resRes = await tx.query<Reservation>(
-      `SELECT * FROM reservations WHERE order_id = $1 AND status = 'ACTIVE'`,
+      `SELECT * FROM reservations WHERE order_id = $1 AND status = 'ACTIVE' FOR UPDATE`,
       [orderId]
     );
 
-    for (const r of resRes.rows) {
-      await tx.query(
-        `UPDATE reservations SET status = 'CONSUMED' WHERE id = $1`,
-        [r.id]
-      );
+    if (resRes.rowCount === 0) {
+      return;
+    }
 
+    // Mark reservations CONSUMED
+    await tx.query(
+      `UPDATE reservations SET status = 'CONSUMED'
+       WHERE order_id = $1 AND status = 'ACTIVE'`,
+      [orderId]
+    );
+
+    // Consolidate quantity per inventory_id and sort deterministically by inventory_id ASC
+    const qtyByInv = new Map<string, number>();
+    for (const r of resRes.rows) {
+      qtyByInv.set(r.inventory_id, (qtyByInv.get(r.inventory_id) || 0) + r.quantity);
+    }
+
+    const sortedInvIds = Array.from(qtyByInv.keys()).sort();
+
+    for (const invId of sortedInvIds) {
+      const consumeQty = qtyByInv.get(invId)!;
       const invRes = await tx.query<Inventory>(
-        `SELECT * FROM inventory WHERE id = $1`,
-        [r.inventory_id]
+        `SELECT * FROM inventory WHERE id = $1 FOR UPDATE`,
+        [invId]
       );
 
       if (invRes.rowCount > 0) {
         const inv = invRes.rows[0];
-        const newObserved = Math.max(0, inv.observed_quantity - r.quantity);
-        const newReserved = Math.max(0, inv.reserved_quantity - r.quantity);
+        const newObserved = Math.max(0, inv.observed_quantity - consumeQty);
+        const newReserved = Math.max(0, inv.reserved_quantity - consumeQty);
         const newAvailable = Math.max(0, newObserved - newReserved);
+
+        const newEval = AvailabilityEngine.evaluate({
+          sourceType: inv.source_type,
+          observedQuantity: newObserved,
+          reservedQuantity: newReserved,
+          observedAt: inv.observed_at,
+          confirmedAt: inv.confirmed_at,
+        });
 
         await tx.query(
           `UPDATE inventory SET
             observed_quantity = $1,
             reserved_quantity = $2,
             available_quantity = $3,
+            availability_state = $4,
             updated_at = CURRENT_TIMESTAMP
-           WHERE id = $4`,
-          [newObserved, newReserved, newAvailable, inv.id]
+           WHERE id = $5`,
+          [newObserved, newReserved, newAvailable, newEval.state, inv.id]
         );
       }
     }
@@ -704,7 +818,39 @@ export class OrderService {
                  WHERE p3.order_id = o.id
                  ORDER BY p3.created_at DESC
                  LIMIT 1
-               ) as payment_reference
+               ) as payment_reference,
+                (
+                  SELECT COALESCE(bool_or(m.prescription_required), false)
+                  FROM order_items oi2
+                  JOIN medicines m ON m.id = oi2.medicine_id
+                  WHERE oi2.order_id = o.id
+                ) as requires_prescription,
+                (
+                  SELECT p4.id
+                  FROM prescriptions p4
+                  WHERE p4.order_id = o.id
+                  ORDER BY p4.created_at DESC
+                  LIMIT 1
+                ) as prescription_id,
+                (
+                  SELECT p4.status
+                  FROM prescriptions p4
+                  WHERE p4.order_id = o.id
+                  ORDER BY p4.created_at DESC
+                  LIMIT 1
+                ) as prescription_status,
+               (
+                 SELECT COALESCE(json_agg(json_build_object(
+                   'id', oi.id,
+                   'medicine_id', oi.medicine_id,
+                   'display_name', oi.display_name,
+                   'quantity', oi.quantity,
+                   'unit_price_minor', oi.unit_price_minor,
+                   'line_total_minor', oi.line_total_minor
+                 )), '[]'::json)
+                 FROM order_items oi
+                 WHERE oi.order_id = o.id
+               ) as items
                FROM orders o
                JOIN users u ON u.id = o.customer_id
                WHERE o.pharmacy_id = $1`;
@@ -734,6 +880,12 @@ export class OrderService {
     let count = 0;
     for (const order of expiredOrders.rows) {
       await db.transaction(async (tx) => {
+        const orderLock = await tx.query<Order>(
+          `SELECT id, order_number, customer_id, pharmacy_id, status FROM orders WHERE id = $1 FOR UPDATE`,
+          [order.id]
+        );
+        if (orderLock.rowCount === 0 || orderLock.rows[0].status !== 'PENDING') return;
+
         await tx.query(
           `UPDATE orders SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'PENDING'`,
           [order.id]
@@ -755,8 +907,8 @@ export class OrderService {
           referenceId: order.id,
           client: tx,
         });
+        count++;
       });
-      count++;
     }
     return count;
   }
@@ -775,11 +927,16 @@ export class OrderService {
     let count = 0;
     for (const r of expiredRes.rows) {
       await db.transaction(async (tx) => {
-        await tx.query(
+        const updateRes = await tx.query(
           `UPDATE reservations SET status = 'EXPIRED', released_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'ACTIVE'`,
           [r.id]
         );
-        const invRes = await tx.query<Inventory>(`SELECT * FROM inventory WHERE id = $1`, [r.inventory_id]);
+        if (updateRes.rowCount === 0) return;
+
+        const invRes = await tx.query<Inventory>(
+          `SELECT * FROM inventory WHERE id = $1 FOR UPDATE`,
+          [r.inventory_id]
+        );
         if (invRes.rowCount > 0) {
           const inv = invRes.rows[0];
           const newReserved = Math.max(0, inv.reserved_quantity - r.quantity);
@@ -796,8 +953,8 @@ export class OrderService {
             [newReserved, newAvailable, newEval.state, inv.id]
           );
         }
+        count++;
       });
-      count++;
     }
     return count;
   }

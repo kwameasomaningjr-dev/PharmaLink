@@ -57,7 +57,8 @@ export class ComplianceService {
     pharmacyId: string,
     actorUserId: string,
     documentType: string,
-    file: { buffer: Buffer; mimetype: string; originalname?: string; size: number }
+    file: { buffer: Buffer; mimetype: string; originalname?: string; size: number },
+    correlationId?: string
   ): Promise<PharmacyComplianceDocument> {
     if (!ALLOWED_DOCUMENT_TYPES.includes(documentType as ComplianceDocumentType)) {
       throw new ValidationError(
@@ -109,6 +110,7 @@ export class ComplianceService {
       eventType: 'COMPLIANCE_DOCUMENT_UPLOADED',
       entityType: 'PHARMACY_COMPLIANCE_DOCUMENT',
       entityId: docId,
+      correlationId,
       metadata: { document_type: documentType, file_size_bytes: file.size },
     });
 
@@ -177,7 +179,8 @@ export class ComplianceService {
     docId: string,
     actorUserId: string,
     reviewStatus: string,
-    reviewNote?: string
+    reviewNote?: string,
+    correlationId?: string
   ): Promise<PharmacyComplianceDocument> {
     const allowedStatuses: ComplianceReviewStatus[] = ['APPROVED', 'REJECTED'];
     if (!allowedStatuses.includes(reviewStatus as ComplianceReviewStatus)) {
@@ -205,6 +208,7 @@ export class ComplianceService {
       eventType: 'COMPLIANCE_DOCUMENT_REVIEWED',
       entityType: 'PHARMACY_COMPLIANCE_DOCUMENT',
       entityId: docId,
+      correlationId,
       metadata: {
         previous_status: existing.review_status,
         new_status: reviewStatus,
@@ -229,9 +233,15 @@ export class ComplianceService {
     const doc = await this.getDocumentById(docId);
     if (!doc) throw new NotFoundError('Compliance document');
 
-    // Strict access control: PLATFORM_OPS sees all; ADMIN sees only their own pharmacy.
-    if (role !== 'PLATFORM_OPS' && doc.pharmacy_id !== actorPharmacyId) {
-      throw new ForbiddenError('Access denied to this document');
+    // Strict access control: PLATFORM_OPS sees all; PHARMACY_ADMIN sees only their own pharmacy.
+    if (role === 'PLATFORM_OPS') {
+      // Platform operations can view any compliance document for regulatory review
+    } else if (role === 'PHARMACY_ADMIN') {
+      if (!actorPharmacyId || doc.pharmacy_id !== actorPharmacyId) {
+        throw new ForbiddenError('Access denied to this document');
+      }
+    } else {
+      throw new ForbiddenError('Access restricted to platform operations and pharmacy administrators');
     }
 
     const buffer = await PrivateStorage.getObject(doc.storage_key);

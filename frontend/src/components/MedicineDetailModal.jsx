@@ -1,7 +1,61 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Icon } from './common/Icon';
 
-export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSearchResults = [] }) {
-  if (!medicineEntry) return null;
+export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSearchResults = [], isLoading = false }) {
+  useEffect(() => {
+    if (!medicineEntry && !isLoading) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [medicineEntry, onClose, isLoading]);
+
+  if (!medicineEntry && !isLoading) return null;
+
+  // Skeleton loading state
+  if (isLoading) {
+    return (
+      <div className="modal-overlay">
+        <div className="modal-card skeleton-card" role="dialog" aria-modal="true" aria-labelledby="medicine-detail-modal-title" style={{ maxWidth: '680px' }}>
+          <div className="modal-header" style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)' }}>
+            <div className="skeleton-title" style={{ width: '40%' }} />
+            <div className="skeleton-text" style={{ width: '60%', marginTop: '0.5rem' }} />
+          </div>
+          <div className="modal-body" style={{ padding: '1rem 1.25rem' }}>
+            <div className="skeleton-stats" style={{ marginBottom: '1rem' }}>
+              <div className="skeleton-stat-item">
+                <div className="skeleton-stat-number" />
+                <div className="skeleton-stat-label" />
+              </div>
+              <div className="skeleton-stat-item">
+                <div className="skeleton-stat-number" />
+                <div className="skeleton-stat-label" />
+              </div>
+              <div className="skeleton-stat-item">
+                <div className="skeleton-stat-number" />
+                <div className="skeleton-stat-label" />
+              </div>
+            </div>
+            <div className="skeleton skeleton-card" style={{ height: '120px', marginBottom: '1rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '100%', marginBottom: '0.5rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '100%', marginBottom: '0.5rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '80%', marginBottom: '1rem' }} />
+            <div className="skeleton skeleton-card" style={{ height: '200px' }} />
+            <div className="skeleton skeleton-text" style={{ width: '50%', marginTop: '1rem', marginBottom: '0.5rem' }} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
+              <div className="skeleton skeleton-card" style={{ height: '80px' }} />
+              <div className="skeleton skeleton-card" style={{ height: '80px' }} />
+            </div>
+          </div>
+          <div className="modal-footer" style={{ padding: '1rem 1.25rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+            <div className="skeleton skeleton-button" style={{ width: '100px' }} />
+            <div className="skeleton skeleton-button" style={{ width: '200px' }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const { medicine, pharmacies, lowestPrice } = medicineEntry;
   const bestPharmacy = pharmacies[0];
@@ -28,29 +82,33 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: '680px' }} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="medicine-detail-modal-title"
+        style={{ maxWidth: '680px' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.35rem' }}>
               <span className={`badge ${medicine.prescription_required ? 'badge-rx' : 'badge-otc'}`}>
                 {medicine.prescription_required ? 'Rx Required' : 'OTC Medicine'}
               </span>
-              <span className="badge badge-verified">✓ FDA Registered</span>
+              <span className="badge badge-verified"><Icon name="check" size={12} style={{ marginRight: '0.2rem', verticalAlign: 'middle' }} /> FDA Registered</span>
             </div>
-            <h2 style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0 }}>{medicine.generic_name}</h2>
+            <h2 id="medicine-detail-modal-title" style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0 }}>{medicine.generic_name}</h2>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
               {medicine.brand_name || 'Generic'} · {medicine.formulation} · {medicine.strength_value}{medicine.strength_unit}
             </div>
           </div>
-          <button className="modal-close" onClick={onClose}>&times;</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close medicine details">&times;</button>
         </div>
 
         <div className="modal-body">
           {/* Quick Details Grid */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '0.75rem',
+          <div className="modal-stats-grid" style={{
             background: 'var(--card-alt)',
             padding: '0.85rem 1rem',
             borderRadius: 'var(--radius-lg)',
@@ -71,7 +129,7 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
             </div>
             <div>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Availability</div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--primary)', marginTop: '2px' }}>
                 {pharmacies.length} {pharmacies.length === 1 ? 'Dispensary' : 'Dispensaries'}
               </div>
             </div>
@@ -79,9 +137,10 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
 
           {/* Interactive Dosage & Duration Calculator */}
           <div className="dosage-calc-card" style={{ margin: '0 0 1rem 0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
               <h4 style={{ fontWeight: 800, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
-                <span>🧮</span> Treatment & Dosage Calculator
+                <Icon name="calculator" size={20} style={{ color: 'var(--primary)' }} />
+                Treatment & Dosage Calculator
               </h4>
               <span className="badge badge-verified" style={{ fontSize: '0.7rem' }}>Ghana Health Service Guide</span>
             </div>
@@ -89,7 +148,7 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
               Calculate total medicine units and blister packs needed for your treatment course.
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="modal-two-col">
               <div>
                 <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '0.25rem' }}>Daily Frequency</label>
                 <select className="form-select" value={frequency} onChange={(e) => setFrequency(e.target.value)} style={{ fontSize: '0.82rem', padding: '0.45rem 0.65rem' }}>
@@ -162,9 +221,19 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>🏥 {item.pharmacy.display_name}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      📍 {item.distance_km != null ? `${item.distance_km.toFixed(1)} km away` : 'Distance unavailable'} · 🕒 {item.freshness}
+                    <div style={{ fontWeight: 800, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Icon name="pharmacy" size={16} style={{ color: 'var(--primary)' }} />
+                      {item.pharmacy.display_name}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                        <Icon name="pin" size={12} />
+                        {item.distance_km != null ? `${item.distance_km.toFixed(1)} km away` : 'Distance unavailable'}
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                        <Icon name="clock" size={12} />
+                        {item.freshness}
+                      </span>
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -179,7 +248,7 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
                         onClose();
                       }}
                     >
-                      + Add
+                      <Icon name="plus" size={12} style={{ marginRight: '3px' }} /> Add
                     </button>
                   </div>
                 </div>
@@ -191,7 +260,10 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
           {alternatives.length > 0 && (
             <div style={{ marginTop: '1.15rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-                <h4 style={{ fontWeight: 800, fontSize: '0.9rem', margin: 0 }}>💊 Generic Alternatives & Equivalent Brands</h4>
+                <h4 style={{ fontWeight: 800, fontSize: '0.9rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Icon name="pill" size={20} style={{ color: 'var(--primary)' }} />
+                  Generic Alternatives & Equivalent Brands
+                </h4>
                 <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Verified substitutes</span>
               </div>
               <div className="alternatives-grid" style={{ marginTop: '0.65rem' }}>
@@ -200,8 +272,9 @@ export function MedicineDetailModal({ medicineEntry, onClose, onAddToCart, allSe
                     <div>
                       <div style={{ fontWeight: 800, fontSize: '0.82rem' }}>{alt.medicine.generic_name}</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{alt.medicine.brand_name || 'Generic'}</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--primary)', fontWeight: 700, marginTop: '0.15rem' }}>
-                        🏥 {alt.pharmacy.display_name}
+                      <div style={{ fontSize: '0.72rem', color: 'var(--primary)', fontWeight: 700, marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                        <Icon name="pharmacy" size={12} />
+                        {alt.pharmacy.display_name}
                       </div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem' }}>

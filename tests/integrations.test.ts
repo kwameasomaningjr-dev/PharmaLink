@@ -24,6 +24,17 @@ beforeAll(async () => {
     password: 'Password123!',
   });
   platformToken = opsLogin.body.data.token;
+
+  // Pre-configure integration connections with pre-shared secrets
+  for (const prov of ['primecare', 'rxphoto', 'pioneer']) {
+    await request(app)
+      .post('/v1/integrations/connections')
+      .set('Authorization', `Bearer ${pharmacyStaffToken}`)
+      .send({
+        provider_name: prov,
+        webhook_secret: 'test_pms_secret_ghana_2026',
+      });
+  }
 });
 
 describe('Ghana Pharmacy Management Software (PMS/POS) Webhooks & Cron Sync', () => {
@@ -50,6 +61,7 @@ describe('Ghana Pharmacy Management Software (PMS/POS) Webhooks & Cron Sync', ()
 
     const res = await request(app)
       .post('/v1/integrations/webhooks/primecare')
+      .set('X-Api-Key', 'test_pms_secret_ghana_2026')
       .send(payload);
 
     expect(res.status).toBe(200);
@@ -86,6 +98,7 @@ describe('Ghana Pharmacy Management Software (PMS/POS) Webhooks & Cron Sync', ()
 
     const res = await request(app)
       .post('/v1/integrations/webhooks/rxphoto')
+      .set('X-Api-Key', 'test_pms_secret_ghana_2026')
       .send(payload);
 
     expect(res.status).toBe(200);
@@ -112,6 +125,7 @@ describe('Ghana Pharmacy Management Software (PMS/POS) Webhooks & Cron Sync', ()
 
     const res = await request(app)
       .post('/v1/integrations/webhooks/pioneer')
+      .set('X-Api-Key', 'test_pms_secret_ghana_2026')
       .send(payload);
 
     expect(res.status).toBe(200);
@@ -172,6 +186,15 @@ describe('Ghana Pharmacy Management Software (PMS/POS) Webhooks & Cron Sync', ()
 
     expect(invalidRes.status).toBe(401);
     expect(invalidRes.body.error.code).toBe('UNAUTHORIZED');
+
+    // 4. Send without any signature or API key header -> must reject 401
+    const noAuthRes = await request(app)
+      .post('/v1/integrations/webhooks/primecare')
+      .set('Content-Type', 'application/json')
+      .send(rawPayload);
+
+    expect(noAuthRes.status).toBe(401);
+    expect(noAuthRes.body.error.code).toBe('UNAUTHORIZED');
   });
 
   it('supports connection management and manual sync triggering', async () => {

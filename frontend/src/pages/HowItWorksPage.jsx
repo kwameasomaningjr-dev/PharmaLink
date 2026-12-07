@@ -1,10 +1,11 @@
 import React from 'react';
+import { Icon } from '../components/common/Icon';
 
 export function HowItWorksPage({ onBrowseMedicines }) {
   const steps = [
-    ['01', 'Search or Upload Rx', 'Find any medicine by generic name, brand, or symptom. For prescription drugs, easily attach a photo during checkout.', '🔍'],
-    ['02', 'We Match Real-time Stock', 'PharmaLink ranks verified pharmacies by GPS proximity, stock confidence, freshness, and delivery availability.', '📍'],
-    ['03', 'Choose Pickup or Delivery', 'Collect your order at the dispensary counter in minutes or receive safe doorstep delivery directly to your home.', '🚚'],
+    ['01', 'Search or Upload Rx', 'Find any medicine by generic name, brand, or symptom. For prescription drugs, easily attach a photo during checkout.', 'search'],
+    ['02', 'We Match Real-time Stock', 'PharmaLink ranks verified pharmacies by GPS proximity, stock confidence, freshness, and delivery availability.', 'pin'],
+    ['03', 'Choose Pickup or Delivery', 'Collect your order at the dispensary counter in minutes or receive safe doorstep delivery directly to your home.', 'truck'],
   ];
 
   return (
@@ -16,10 +17,12 @@ export function HowItWorksPage({ onBrowseMedicines }) {
       </section>
       
       <section className="container-page steps-page-grid">
-        {steps.map(([number, title, description, emoji]) => (
+        {steps.map(([number, title, description, iconName]) => (
           <article className="step-card" key={number}>
             <div className="step-icon-wrapper">
-              <div className="step-icon">{emoji}</div>
+              <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={iconName} size={24} />
+              </div>
               <div className="step-badge">Step {number}</div>
             </div>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: '1.25rem' }}>{title}</h2>
@@ -30,21 +33,27 @@ export function HowItWorksPage({ onBrowseMedicines }) {
 
       <section className="container-page trust-banner">
         <div className="trust-item">
-          <div className="trust-icon">🛡️</div>
+          <div className="trust-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="shieldCheck" size={26} />
+          </div>
           <div>
             <h4 style={{ fontWeight: 800, fontSize: '1.05rem' }}>Licensed by Pharmacy Council</h4>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Every partner pharmacy is accredited and regulated in Ghana.</p>
           </div>
         </div>
         <div className="trust-item">
-          <div className="trust-icon">⚡</div>
+          <div className="trust-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="zap" size={26} />
+          </div>
           <div>
             <h4 style={{ fontWeight: 800, fontSize: '1.05rem' }}>Verified Stock Signals</h4>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Clear indicators showing confirmed physical shelf count vs likely stock.</p>
           </div>
         </div>
         <div className="trust-item">
-          <div className="trust-icon">🔒</div>
+          <div className="trust-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="lock" size={26} />
+          </div>
           <div>
             <h4 style={{ fontWeight: 800, fontSize: '1.05rem' }}>Private Pharmacist Review</h4>
             <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>Prescriptions are encrypted and reviewed only by licensed dispensing staff.</p>

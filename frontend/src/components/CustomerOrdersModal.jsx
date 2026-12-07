@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { OrderTimelineTracker } from './OrderTimelineTracker';
+import { Icon } from './common/Icon';
 
 export function CustomerOrdersModal({
   isOpen,
@@ -13,14 +14,29 @@ export function CustomerOrdersModal({
   onReplacementPrescriptionUpload,
   onCancelOrder,
 }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="customer-orders-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>My Orders</h3>
-          <button className="modal-close" onClick={onClose}>&times;</button>
+          <h3 id="customer-orders-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>My Orders</h3>
+          <button className="modal-close" onClick={onClose} aria-label="Close orders modal">&times;</button>
         </div>
         <div className="modal-body">
           {myNotifications
@@ -84,38 +100,43 @@ export function CustomerOrdersModal({
                   </strong>
                   <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
                     {order.payment_status === 'SUCCESS' ? (
-                      <span className="badge badge-verified" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)', fontWeight: 700 }}>
-                        💳 PAID ONLINE
+                      <span className="badge badge-verified" style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name="creditCard" size={11} style={{ marginRight: '3px' }} /> PAID ONLINE
                       </span>
                     ) : order.payment_status === 'REFUNDED' ? (
-                      <span className="badge badge-verified" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb', border: '1px solid rgba(59, 130, 246, 0.3)', fontWeight: 700 }}>
-                        🔄 REFUNDED
+                      <span className="badge" style={{ background: 'var(--info-bg)', color: 'var(--info-text)', border: '1px solid var(--info-border)', fontWeight: 700, display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name="refresh" size={11} style={{ marginRight: '3px' }} /> REFUNDED
                       </span>
                     ) : order.status === 'COMPLETED' ? (
-                      <span className="badge badge-verified" style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#059669', border: '1px solid rgba(16, 185, 129, 0.3)', fontWeight: 700, fontSize: '0.75rem' }}>
-                        ✓ PAID ON {order.fulfillment_type === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}
+                      <span className="badge badge-verified" style={{ fontWeight: 700, fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name="check" size={11} style={{ marginRight: '3px' }} /> PAID ON {order.fulfillment_type === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}
                       </span>
                     ) : order.payment_method !== 'ONLINE' ? (
-                      <span className="badge" style={{ background: 'rgba(14, 165, 233, 0.12)', color: '#0284c7', border: '1px solid rgba(14, 165, 233, 0.3)', fontWeight: 700, fontSize: '0.75rem' }}>
-                        💵 PAY ON {order.fulfillment_type === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}
+                      <span className="badge" style={{ background: 'var(--info-bg)', color: 'var(--info-text)', border: '1px solid var(--info-border)', fontWeight: 700, fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name="banknote" size={11} style={{ marginRight: '3px' }} /> PAY ON {order.fulfillment_type === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}
                       </span>
                     ) : (
-                      <span className="badge badge-uncertain" style={{ fontSize: '0.75rem' }}>
-                        ⏳ UNPAID
+                      <span className="badge badge-uncertain" style={{ fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon name="clock" size={11} style={{ marginRight: '3px' }} /> UNPAID
                       </span>
                     )}
                     <span className={`badge ${['ACCEPTED', 'READY', 'COMPLETED'].includes(order.status) ? 'badge-verified' : order.status === 'REJECTED' || order.status === 'CANCELLED' ? 'badge-uncertain' : 'badge-likely'}`}>
-                      {order.status === 'ACCEPTED' ? '🔒 STOCK RESERVED' : order.status}
+                      {order.status === 'ACCEPTED' ? (
+                        <><Icon name="lock" size={11} style={{ marginRight: '3px' }} /> STOCK RESERVED</>
+                      ) : order.status}
                     </span>
                   </div>
                 </div>
 
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-                  🏥 {order.pharmacy_name || 'Pharmacy'} · {order.fulfillment_type === 'PICKUP' ? 'Counter Pickup' : 'Delivery'} · <strong style={{ color: 'var(--primary)', fontSize: '0.95rem' }}>GHS {totalGhs}</strong>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                  <Icon name="hospital" size={13} />
+                  <span>{order.pharmacy_name || 'Pharmacy'} · {order.fulfillment_type === 'PICKUP' ? 'Counter Pickup' : 'Delivery'} · </span>
+                  <strong style={{ color: 'var(--primary)', fontSize: '0.95rem' }}>GHS {totalGhs}</strong>
                 </div>
                 {order.delivery_address && (
-                  <div style={{ fontSize: '0.82rem', marginTop: '0.25rem', color: 'var(--text-muted)' }}>
-                    📍 Address: {order.delivery_address}
+                  <div style={{ fontSize: '0.82rem', marginTop: '0.25rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Icon name="pin" size={12} />
+                    <span>Address: {order.delivery_address}</span>
                   </div>
                 )}
 
@@ -139,17 +160,18 @@ export function CustomerOrdersModal({
                       gap: '0.6rem'
                     }}>
                       <div>
-                        <strong style={{ fontSize: '0.88rem', color: 'var(--primary)', display: 'block' }}>💳 Pay Online via Paystack</strong>
+                        <strong style={{ fontSize: '0.88rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <Icon name="creditCard" size={14} />
+                          <span>Pay Online via Paystack</span>
+                        </strong>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>MTN Mobile Money, Telecel Cash, AT Money, or Bank Card</div>
                       </div>
                       <button
-                        className="btn btn-primary btn-sm"
+                        className="btn btn-accent btn-sm"
                         style={{
                           padding: '0.5rem 1.1rem',
                           fontWeight: 800,
                           fontSize: '0.85rem',
-                          background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                          boxShadow: '0 2px 8px rgba(5, 150, 105, 0.3)',
                         }}
                         disabled={isProcessingPayment}
                         onClick={() => onPayWithPaystack && onPayWithPaystack(order)}
@@ -172,7 +194,9 @@ export function CustomerOrdersModal({
                       gap: '0.6rem'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <span style={{ fontSize: '1.4rem' }}>💵</span>
+                        <div style={{ display: 'flex', alignItems: 'center', color: 'var(--primary)' }}>
+                          <Icon name="banknote" size={24} />
+                        </div>
                         <div>
                           <strong style={{ fontSize: '0.88rem', color: 'var(--primary)', display: 'block' }}>
                             {order.fulfillment_type === 'PICKUP' ? 'Pay at Pharmacy Counter' : 'Pay on Delivery'}
@@ -194,7 +218,7 @@ export function CustomerOrdersModal({
                         onClick={() => onPayWithPaystack && onPayWithPaystack(order)}
                         title="Pay online instead if you prefer cashless prepayment"
                       >
-                        💳 Pay Online Instead
+                        <Icon name="creditCard" size={12} style={{ marginRight: '4px' }} /> Pay Online Instead
                       </button>
                     </div>
                   )
@@ -202,14 +226,18 @@ export function CustomerOrdersModal({
 
                 {/* Status Instructions */}
                 {order.status === 'PENDING' && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.2)', fontSize: '0.82rem' }}>
-                    ⏳ <strong>Order Pending:</strong> Dispensary is confirming physical stock availability.
+                  <div style={{ marginTop: '0.5rem', padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.2)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Icon name="clock" size={13} />
+                    <span><strong>Order Pending:</strong> Dispensary is confirming physical stock availability.</span>
                   </div>
                 )}
 
                 {order.status === 'ACCEPTED' && order.fulfillment_type === 'PICKUP' && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', fontSize: '0.82rem' }}>
-                    🔒 <strong style={{ color: '#10b981' }}>Stock Reserved at Dispensary!</strong>
+                  <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'var(--primary-light)', border: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontWeight: 800 }}>
+                      <Icon name="lock" size={13} />
+                      <span>Stock Reserved at Dispensary!</span>
+                    </div>
                     <div style={{ marginTop: '0.2rem', color: 'var(--text-muted)' }}>
                       Visit <strong>{order.pharmacy_name || 'the pharmacy'}</strong> and present Order <strong>#{order.order_number || order.id.substring(0, 8)}</strong> at the counter to verify and collect your medication.
                     </div>
@@ -217,8 +245,11 @@ export function CustomerOrdersModal({
                 )}
 
                 {order.status === 'ACCEPTED' && order.fulfillment_type === 'DELIVERY' && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', fontSize: '0.82rem' }}>
-                    🔒 <strong style={{ color: '#10b981' }}>Stock Reserved!</strong>
+                  <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'var(--primary-light)', border: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontWeight: 800 }}>
+                      <Icon name="lock" size={13} />
+                      <span>Stock Reserved!</span>
+                    </div>
                     <div style={{ marginTop: '0.2rem', color: 'var(--text-muted)' }}>
                       The pharmacy has locked your medicines and is preparing them for courier dispatch.
                     </div>
@@ -226,8 +257,11 @@ export function CustomerOrdersModal({
                 )}
 
                 {order.status === 'READY' && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.4)', fontSize: '0.82rem' }}>
-                    ✅ <strong style={{ color: '#10b981' }}>Ready for Counter Pickup!</strong>
+                  <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'var(--primary-light)', border: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontWeight: 800 }}>
+                      <Icon name="checkCircle" size={13} />
+                      <span>Ready for Counter Pickup!</span>
+                    </div>
                     <div style={{ marginTop: '0.2rem', color: 'var(--text-muted)' }}>
                       Your package is prepared. Present Order <strong>#{order.order_number || order.id.substring(0, 8)}</strong> at the dispensary counter.
                     </div>
@@ -236,7 +270,10 @@ export function CustomerOrdersModal({
 
                 {order.status === 'OUT_FOR_DELIVERY' && (
                   <div style={{ marginTop: '0.5rem', padding: '0.65rem 0.85rem', borderRadius: 'var(--radius-md)', background: 'rgba(59, 130, 246, 0.12)', border: '1px solid rgba(59, 130, 246, 0.3)', fontSize: '0.82rem' }}>
-                    🚚 <strong style={{ color: 'var(--primary)' }}>Out for Delivery!</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontWeight: 800 }}>
+                      <Icon name="truck" size={13} />
+                      <span>Out for Delivery!</span>
+                    </div>
                     <div style={{ marginTop: '0.2rem', color: 'var(--text-muted)' }}>
                       Courier is en route with your package.
                     </div>
@@ -244,8 +281,9 @@ export function CustomerOrdersModal({
                 )}
 
                 {order.status === 'COMPLETED' && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.2)', fontSize: '0.82rem', color: '#10b981', fontWeight: 600 }}>
-                    ✓ Dispensed & Collected
+                  <div style={{ marginTop: '0.5rem', padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-md)', background: 'var(--primary-light)', border: '1px solid var(--border)', fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Icon name="checkCircle" size={13} />
+                    <span>Dispensed & Collected</span>
                   </div>
                 )}
 
@@ -254,7 +292,8 @@ export function CustomerOrdersModal({
                     <div><strong>Pharmacy Rejection Reason:</strong> {order.rejection_reason || 'Pharmacy unable to fulfill order at this time'}</div>
                     {order.payment_status === 'REFUNDED' && (
                       <div style={{ marginTop: '0.45rem', paddingTop: '0.45rem', borderTop: '1px solid var(--destructive-border)', color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        <span>🔄 Full payment refund of GHS {totalGhs} automatically reversed to your payment method.</span>
+                        <Icon name="refresh" size={12} />
+                        <span>Full payment refund of GHS {totalGhs} automatically reversed to your payment method.</span>
                       </div>
                     )}
                   </div>
@@ -264,8 +303,9 @@ export function CustomerOrdersModal({
                   <div style={{ marginTop: '0.6rem', padding: '0.75rem', borderRadius: 'var(--radius-md)', background: 'var(--card-alt)', color: 'var(--text-muted)', fontSize: '0.84rem', border: '1px solid var(--border)' }}>
                     <div><strong>Order Cancelled</strong></div>
                     {order.payment_status === 'REFUNDED' && (
-                      <div style={{ marginTop: '0.45rem', paddingTop: '0.45rem', borderTop: '1px solid var(--border)', color: '#15803d', fontWeight: 700 }}>
-                        🔄 Payment refund of GHS {totalGhs} automatically reversed.
+                      <div style={{ marginTop: '0.45rem', paddingTop: '0.45rem', borderTop: '1px solid var(--border)', color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <Icon name="refresh" size={12} />
+                        <span>Payment refund of GHS {totalGhs} automatically reversed.</span>
                       </div>
                     )}
                   </div>

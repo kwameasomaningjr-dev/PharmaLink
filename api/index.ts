@@ -1,3 +1,4 @@
+import express from 'express';
 import { createApp } from '../backend/app.js';
 import { seedDatabase } from '../backend/database/seed.js';
 import { assertSecurityConfiguration } from '../backend/common/middleware.js';

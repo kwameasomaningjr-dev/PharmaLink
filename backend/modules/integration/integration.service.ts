@@ -63,7 +63,8 @@ export class IntegrationService {
     pharmacyId: string,
     rows: CSVImportRow[],
     actorUserId?: string,
-    sourceType: SyncSourceType = 'FILE'
+    sourceType: SyncSourceType = 'FILE',
+    correlationId?: string
   ): Promise<ImportResult> {
     if (!rows || rows.length === 0) {
       throw new ValidationError('Payload contains no inventory records.');
@@ -177,6 +178,7 @@ export class IntegrationService {
       eventType: sourceType === 'POS_API' ? 'INVENTORY_POS_SYNCED' : 'INVENTORY_FILE_IMPORTED',
       entityType: 'INVENTORY_SYNC',
       entityId: syncId,
+      correlationId,
       metadata: {
         records_received: rows.length,
         accepted: acceptedCount,
@@ -258,10 +260,11 @@ export class IntegrationService {
   public static async processPOSSync(
     pharmacyId: string,
     terminalId: string = 'POS-TERMINAL-01',
-    actorUserId?: string
+    actorUserId?: string,
+    correlationId?: string
   ): Promise<ImportResult> {
     const rows = await this.posAdapter.sync({ pharmacyId, terminalId });
-    return this.processFileImport(pharmacyId, rows, actorUserId, 'POS_API');
+    return this.processFileImport(pharmacyId, rows, actorUserId, 'POS_API', correlationId);
   }
 
   public static async getSyncHistory(pharmacyId: string) {

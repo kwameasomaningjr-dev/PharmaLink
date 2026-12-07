@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Icon } from './common/Icon';
 
 export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvModal }) {
   const [filterState, setFilterState] = useState('ALL'); // 'ALL' | 'LOW' | 'EXPIRING'
@@ -64,13 +65,13 @@ export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvMod
             className={`btn btn-sm ${filterState === 'LOW' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setFilterState('LOW')}
           >
-            ⚠️ Low Stock ({enrichedInventory.filter(i => i.isLow).length})
+            <Icon name="alertTriangle" size={13} style={{ marginRight: '4px' }} /> Low Stock ({enrichedInventory.filter(i => i.isLow).length})
           </button>
           <button
             className={`btn btn-sm ${filterState === 'EXPIRING' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setFilterState('EXPIRING')}
           >
-            ⏳ Expiring &lt;90 Days ({enrichedInventory.filter(i => i.expiryStatus === 'EXPIRING_SOON').length})
+            <Icon name="hourglass" size={13} style={{ marginRight: '4px' }} /> Expiring &lt;90 Days ({enrichedInventory.filter(i => i.expiryStatus === 'EXPIRING_SOON').length})
           </button>
         </div>
 
@@ -82,13 +83,13 @@ export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvMod
             style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
             title="Download blank Ghana Essential Medicines CSV template"
           >
-            📋 CSV Template
+            <Icon name="fileSpreadsheet" size={13} /> CSV Template
           </a>
-          <button className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
-            📥 Export CSV
+          <button className="btn btn-secondary btn-sm" onClick={handleExportCsv} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+            <Icon name="download" size={13} /> Export CSV
           </button>
-          <button className="btn btn-primary btn-sm" onClick={onOpenCsvModal}>
-            📤 Import CSV Catalog
+          <button className="btn btn-primary btn-sm" onClick={onOpenCsvModal} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+            <Icon name="upload" size={13} /> Import CSV Catalog
           </button>
         </div>
       </div>
@@ -123,8 +124,12 @@ export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvMod
                   </td>
                   <td style={{ padding: '0.9rem 1.15rem' }}>
                     <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 700 }}>{item.batchNo}</div>
-                    <div style={{ fontSize: '0.74rem', color: item.expiryStatus === 'EXPIRING_SOON' ? '#d97706' : '#10b981', fontWeight: 600 }}>
-                      {item.expiryStatus === 'EXPIRING_SOON' ? `⏳ Expiring in ${item.expiryMonths} mos` : `✓ Fresh (${item.expiryMonths} mos)`}
+                    <div style={{ fontSize: '0.74rem', color: item.expiryStatus === 'EXPIRING_SOON' ? '#d97706' : 'var(--primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                      {item.expiryStatus === 'EXPIRING_SOON' ? (
+                        <><Icon name="hourglass" size={11} /> Expiring in {item.expiryMonths} mos</>
+                      ) : (
+                        <><Icon name="check" size={11} /> Fresh ({item.expiryMonths} mos)</>
+                      )}
                     </div>
                   </td>
                   <td style={{ padding: '0.9rem 1.15rem' }}>
@@ -144,8 +149,9 @@ export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvMod
                     <button
                       className="btn btn-secondary btn-sm"
                       onClick={() => onUpdateStock(item)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                     >
-                      ✏️ Count
+                      <Icon name="edit" size={12} /> Count
                     </button>
                   </td>
                 </tr>
@@ -173,8 +179,12 @@ export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvMod
               </div>
 
               <div className="batch-shelf-card-badges">
-                <span style={{ fontSize: '0.78rem', color: item.expiryStatus === 'EXPIRING_SOON' ? '#d97706' : '#10b981', fontWeight: 700 }}>
-                  {item.expiryStatus === 'EXPIRING_SOON' ? `⏳ Expiring in ${item.expiryMonths} mos` : `✓ Fresh (${item.expiryMonths} mos)`}
+                <span style={{ fontSize: '0.78rem', color: item.expiryStatus === 'EXPIRING_SOON' ? '#d97706' : 'var(--primary)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                  {item.expiryStatus === 'EXPIRING_SOON' ? (
+                    <><Icon name="hourglass" size={11} /> Expiring in {item.expiryMonths} mos</>
+                  ) : (
+                    <><Icon name="check" size={11} /> Fresh ({item.expiryMonths} mos)</>
+                  )}
                 </span>
                 {item.isLow && <span className="badge badge-uncertain" style={{ fontSize: '0.68rem' }}>LOW STOCK</span>}
               </div>
@@ -199,8 +209,9 @@ export function BatchExpiryTracker({ inventory = [], onUpdateStock, onOpenCsvMod
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => onUpdateStock(item)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                 >
-                  ✏️ Update Stock Count
+                  <Icon name="edit" size={13} /> Update Stock Count
                 </button>
               </div>
             </div>

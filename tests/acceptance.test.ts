@@ -600,11 +600,12 @@ InvalidQtyItem,-5,20.00`;
       .send({ identifier: 'kwame.customer@gmail.com', password: 'NewPassword123!' });
     expect(reloginRes.status).toBe(200);
 
-    // Reset password back for subsequent test runs
-    await request(app)
+    // Reset password back for subsequent test runs and update customerToken with fresh token
+    const resetRes = await request(app)
       .post('/v1/auth/change-password')
       .set('Authorization', `Bearer ${reloginRes.body.data.token}`)
       .send({ current_password: 'NewPassword123!', new_password: 'Password123!' });
+    customerToken = resetRes.body.data.token || customerToken;
   });
 
   // AT-15: Master medicine catalogue management and user notifications

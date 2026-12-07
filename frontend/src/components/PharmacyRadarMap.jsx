@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Icon } from './common/Icon';
 
 export function PharmacyRadarMap({ pharmacies = [], currentLocation, onSelectPharmacy, onBrowseMedicines }) {
   const [selectedRegion, setSelectedRegion] = useState('All');
@@ -96,7 +97,7 @@ export function PharmacyRadarMap({ pharmacies = [], currentLocation, onSelectPha
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '1.25rem' }}>📡</span>
+            <Icon name="barChart" size={18} style={{ color: 'var(--primary)' }} />
             <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0 }}>Ghana Live Pharmacy Radar</h3>
             <span className="badge badge-verified" style={{ fontSize: '0.72rem' }}>Live GPS Signals</span>
           </div>
@@ -126,15 +127,15 @@ export function PharmacyRadarMap({ pharmacies = [], currentLocation, onSelectPha
         <div className="radar-sweep" />
 
         {/* Radar Concentric Rings */}
-        <div style={{ position: 'absolute', top: '50%', left: '50%', width: '120px', height: '120px', transform: 'translate(-50%, -50%)', border: '1px dashed rgba(16, 185, 129, 0.25)', borderRadius: '50%', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', top: '50%', left: '50%', width: '220px', height: '220px', transform: 'translate(-50%, -50%)', border: '1px solid rgba(16, 185, 129, 0.15)', borderRadius: '50%', pointerEvents: 'none' }} />
-        <div style={{ position: 'absolute', top: '50%', left: '50%', width: '320px', height: '320px', transform: 'translate(-50%, -50%)', border: '1px solid rgba(16, 185, 129, 0.08)', borderRadius: '50%', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '50%', left: '50%', width: '120px', height: '120px', transform: 'translate(-50%, -50%)', border: '1px dashed rgba(110, 152, 125, 0.3)', borderRadius: '50%', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '50%', left: '50%', width: '220px', height: '220px', transform: 'translate(-50%, -50%)', border: '1px solid rgba(110, 152, 125, 0.18)', borderRadius: '50%', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '50%', left: '50%', width: '320px', height: '320px', transform: 'translate(-50%, -50%)', border: '1px solid rgba(110, 152, 125, 0.1)', borderRadius: '50%', pointerEvents: 'none' }} />
 
         {/* Center Proximity Node */}
         <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 3, textAlign: 'center' }}>
-          <div style={{ width: '18px', height: '18px', background: '#059669', borderRadius: '50%', border: '3px solid #ffffff', boxShadow: '0 0 12px rgba(5, 150, 105, 0.8)', margin: '0 auto' }} />
-          <span style={{ fontSize: '0.68rem', fontWeight: 800, background: 'var(--card)', color: 'var(--text-main)', padding: '1px 5px', borderRadius: '4px', border: '1px solid var(--border)', marginTop: '2px', display: 'inline-block' }}>
-            📍 Your Location
+          <div style={{ width: '16px', height: '16px', background: 'var(--accent)', borderRadius: '50%', border: '3px solid var(--surface)', boxShadow: '0 0 0 4px var(--accent-light)', margin: '0 auto' }} />
+          <span style={{ fontSize: '0.68rem', fontWeight: 800, background: 'var(--card)', color: 'var(--text-main)', padding: '1px 5px', borderRadius: '4px', border: '1px solid var(--border)', marginTop: '2px', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+            <Icon name="pin" size={10} /> Your Location
           </span>
         </div>
 
@@ -147,8 +148,8 @@ export function PharmacyRadarMap({ pharmacies = [], currentLocation, onSelectPha
             onClick={() => setActivePin(pin)}
           >
             <div className="radar-pin-pulse" />
-            <span className="radar-pin-label">
-              🏥 {pin.name} {typeof pin.stock === 'number' ? `(${pin.stock} items)` : ''}
+            <span className="radar-pin-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              <Icon name="hospital" size={10} /> {pin.name} {typeof pin.stock === 'number' ? `(${pin.stock} items)` : ''}
             </span>
           </div>
         ))}
@@ -170,10 +171,14 @@ export function PharmacyRadarMap({ pharmacies = [], currentLocation, onSelectPha
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: '0.98rem' }}>🏥 {activePin.name}</strong>
-              <span className="badge badge-verified" style={{ fontSize: '0.7rem' }}>🟢 Open Now · FDA Verified</span>
+              <strong style={{ fontSize: '0.98rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Icon name="hospital" size={14} /> {activePin.name}
+              </strong>
+              <span className="badge badge-verified" style={{ fontSize: '0.7rem' }}>Open Now · FDA Verified</span>
               {activePin.distance_km !== null && activePin.distance_km !== undefined && (
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>📍 {Number(activePin.distance_km).toFixed(1)} km away</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                  <Icon name="pin" size={11} /> {Number(activePin.distance_km).toFixed(1)} km away
+                </span>
               )}
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>

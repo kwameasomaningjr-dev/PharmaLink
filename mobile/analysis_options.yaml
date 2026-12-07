@@ -1,0 +1,42 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - '**/*.g.dart'
+    - '**/*.freezed.dart'
+    - 'build/**'
+    - android/**
+    - ios/**
+    - web/**
+
+linter:
+  rules:
+    prefer_expression_function_bodies: false
+    avoid_void_async: false
+    avoid_catches_without_on_clauses: false
+    prefer_int_literals: false
+    sort_constructors_first: false
+    prefer_final_fields: false
+    prefer_single_quotes: false
+    prefer_const_constructors: false
+    unnecessary_breaks: false
+    prefer_final_locals: false
+    prefer_is_empty: false
+    prefer_iterable_whereType: false
+    prefer_typing_uninitialized_variables: false
+    unnecessary_parenthesis: false
+    always_put_control_body_on_new_line: false
+    prefer_is_not_empty: false
+    prefer_collection_literals: false
+    prefer_double_quotes: false
+    prefer_foreach: false
+    prefer_initializing_formals: false
+    prefer_null_aware_operators: false
+    prefer_spread_collections: false
+    prefer_const_constructors_in_immutables: false
+    prefer_const_declarations: false
+    prefer_const_literals_to_create_immutables: false
+    prefer_relative_imports: false
+
+formatter:
+  page_width: 80

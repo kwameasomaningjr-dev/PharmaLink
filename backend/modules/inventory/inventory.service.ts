@@ -34,15 +34,15 @@ export class InventoryService {
    * Manual or physical stock confirmation by pharmacy staff.
    * This is the highest immediate signal for availability in V1.
    */
-  public static async confirmPhysicalStock(input: PhysicalConfirmationInput): Promise<Inventory> {
+  public static async confirmPhysicalStock(input: PhysicalConfirmationInput, correlationId?: string): Promise<Inventory> {
     if (input.physical_quantity < 0) {
       throw new ValidationError('Physical quantity cannot be negative.');
     }
 
     return await db.transaction(async (tx) => {
-      // 1. Get or create current inventory row
+      // 1. Get or create current inventory row with lock
       const existingRes = await tx.query<Inventory>(
-        `SELECT * FROM inventory WHERE pharmacy_id = $1 AND medicine_id = $2`,
+        `SELECT * FROM inventory WHERE pharmacy_id = $1 AND medicine_id = $2 FOR UPDATE`,
         [input.pharmacy_id, input.medicine_id]
       );
 
@@ -135,6 +135,7 @@ export class InventoryService {
         eventType: 'INVENTORY_PHYSICALLY_CONFIRMED',
         entityType: 'INVENTORY',
         entityId: invId,
+        correlationId,
         metadata: {
           medicine_id: input.medicine_id,
           physical_quantity: input.physical_quantity,
@@ -160,7 +161,7 @@ export class InventoryService {
 
     return await db.transaction(async (tx) => {
       const existingRes = await tx.query<Inventory>(
-        `SELECT * FROM inventory WHERE pharmacy_id = $1 AND medicine_id = $2`,
+        `SELECT * FROM inventory WHERE pharmacy_id = $1 AND medicine_id = $2 FOR UPDATE`,
         [input.pharmacy_id, input.medicine_id]
       );
 

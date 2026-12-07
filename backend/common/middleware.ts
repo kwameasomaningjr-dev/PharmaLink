@@ -16,6 +16,7 @@ export interface AuthUser {
   last_name: string | null;
   pharmacy_id?: string;
   pharmacy_role?: 'ADMIN' | 'STAFF';
+  token_version?: number;
 }
 
 declare global {
@@ -78,6 +79,15 @@ export function requestIdMiddleware(req: Request, res: Response, next: NextFunct
   next();
 }
 
+/**
+ * getCorrelationId — returns the request's correlation ID (set by
+ * requestIdMiddleware) or an empty string when unavailable.
+ * Used to tag audit events and log lines with a traceable identifier.
+ */
+export function getCorrelationId(req: Request): string {
+  return req.requestId || (req.res?.locals?.requestId as string) || '';
+}
+
 export function generateToken(user: AuthUser, expiresIn = '7d'): string {
   return jwt.sign(
     {
@@ -89,6 +99,7 @@ export function generateToken(user: AuthUser, expiresIn = '7d'): string {
       last_name: user.last_name,
       pharmacy_id: user.pharmacy_id,
       pharmacy_role: user.pharmacy_role,
+      token_version: user.token_version ?? 1,
     },
     getJwtSecret(),
     { expiresIn: expiresIn as any }
@@ -104,6 +115,25 @@ export async function authenticateJwt(req: Request, res: Response, next: NextFun
   const token = authHeader.substring(7);
   try {
     const payload = jwt.verify(token, getJwtSecret()) as any;
+
+    const userRes = await db.query(
+      `SELECT status, token_version FROM users WHERE id = $1`,
+      [payload.id]
+    );
+
+    if (userRes.rowCount === 0) {
+      return next(new UnauthorizedError('User account not found.'));
+    }
+
+    const dbUser = userRes.rows[0];
+    if (dbUser.status !== 'ACTIVE') {
+      return next(new UnauthorizedError('Account is not active.'));
+    }
+
+    if (payload.token_version !== undefined && payload.token_version !== dbUser.token_version) {
+      return next(new UnauthorizedError('Session expired or invalidated. Please log in again.'));
+    }
+
     req.user = {
       id: payload.id,
       email: payload.email,
@@ -113,33 +143,42 @@ export async function authenticateJwt(req: Request, res: Response, next: NextFun
       last_name: payload.last_name,
       pharmacy_id: payload.pharmacy_id,
       pharmacy_role: payload.pharmacy_role,
+      token_version: dbUser.token_version,
     };
 
-    // If pharmacy_id is not in payload or user role is pharmacy staff/admin, fetch latest association from DB
-    if (!req.user.pharmacy_id && (req.user.role === 'PHARMACY_ADMIN' || req.user.role === 'PHARMACY_STAFF')) {
+    // Re-verify active pharmacy membership in DB for pharmacy personnel to prevent stale JWT claims
+    if (req.user.role === 'PHARMACY_ADMIN' || req.user.role === 'PHARMACY_STAFF') {
       const pRes = await db.query(
         `SELECT pu.pharmacy_id, pu.role as pharmacy_staff_role
          FROM pharmacy_users pu
-         WHERE pu.user_id = $1 AND pu.status = 'ACTIVE' LIMIT 1`,
-        [req.user.id]
+         JOIN pharmacies p ON p.id = pu.pharmacy_id
+         WHERE pu.user_id = $1 AND pu.status = 'ACTIVE'
+         ORDER BY (pu.pharmacy_id::text = $2::text) DESC
+         LIMIT 1`,
+        [req.user.id, payload.pharmacy_id || '00000000-0000-0000-0000-000000000000']
       );
       if (pRes.rowCount > 0) {
         req.user.pharmacy_id = pRes.rows[0].pharmacy_id;
         req.user.pharmacy_role = pRes.rows[0].pharmacy_staff_role;
+        req.pharmacyId = pRes.rows[0].pharmacy_id;
+      } else {
+        // Membership revoked or inactive in DB; clear stale token claims
+        req.user.pharmacy_id = undefined;
+        req.user.pharmacy_role = undefined;
+        req.pharmacyId = undefined;
       }
-    }
-
-    if (req.user.pharmacy_id) {
+    } else if (req.user.pharmacy_id) {
       req.pharmacyId = req.user.pharmacy_id;
     }
 
     next();
   } catch (err) {
+    if (err instanceof AppError) return next(err);
     return next(new UnauthorizedError('Token is invalid or expired'));
   }
 }
 
-export function optionalAuthenticateJwt(req: Request, _res: Response, next: NextFunction) {
+export async function optionalAuthenticateJwt(req: Request, _res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.substring(7);
@@ -157,6 +196,21 @@ export function optionalAuthenticateJwt(req: Request, _res: Response, next: Next
       };
       if (payload.pharmacy_id) {
         req.pharmacyId = payload.pharmacy_id;
+      }
+
+      // Validate token version if present
+      if (payload.token_version !== undefined) {
+        const userRes = await db.query(
+          `SELECT token_version FROM users WHERE id = $1`,
+          [payload.id]
+        );
+        if (userRes.rowCount === 0) {
+          return next(new UnauthorizedError('User account not found.'));
+        }
+        const dbUser = userRes.rows[0];
+        if (payload.token_version !== dbUser.token_version) {
+          return next(new UnauthorizedError('Session expired or invalidated. Please log in again.'));
+        }
       }
     } catch {
       // Ignore invalid token for optional auth

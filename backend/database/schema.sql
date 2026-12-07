@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   first_name VARCHAR(100) NOT NULL,
   last_name VARCHAR(100),
   status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE', -- ACTIVE, SUSPENDED, INVITED, DELETED
+  token_version INT NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -268,6 +269,9 @@ CREATE TABLE IF NOT EXISTS audit_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(255);
+CREATE INDEX IF NOT EXISTS idx_audit_events_correlation_id ON audit_events(correlation_id);
+
 -- 21. CORE INDEXES
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
@@ -301,6 +305,7 @@ CREATE TABLE IF NOT EXISTS payment_webhook_events (
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS superintendent_name VARCHAR(255);
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS superintendent_phone VARCHAR(50);
 ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS pcg_number VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1;
 
 -- 22. PHARMACY_COMPLIANCE_DOCUMENTS
 -- storage_key is a randomly-generated path prefix; files never served directly from web root.

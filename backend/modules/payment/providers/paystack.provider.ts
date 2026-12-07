@@ -10,6 +10,7 @@ export interface PaystackInitializeInput {
   customerEmail?: string;
   callbackUrl?: string;
   metadata?: Record<string, any>;
+  mobileMoney?: { phone: string; provider: 'mtn' | 'vod' | 'atl' };
 }
 
 export interface PaystackInitializeResponse {
@@ -17,6 +18,7 @@ export interface PaystackInitializeResponse {
   providerReference: string;
   authorizationUrl?: string;
   accessCode?: string;
+  displayText?: string;
 }
 
 export class PaystackProvider implements PaymentProvider {
@@ -56,19 +58,27 @@ export class PaystackProvider implements PaymentProvider {
       return {
         status: 'PENDING',
         providerReference: reference,
-        authorizationUrl: `https://checkout.paystack.com/mock_auth_${reference}`,
+        authorizationUrl: input.mobileMoney ? undefined : `https://checkout.paystack.com/mock_auth_${reference}`,
         accessCode: `mock_code_${reference}`,
+        displayText: input.mobileMoney ? 'Mock payment: no real mobile money prompt was sent.' : undefined,
       };
     }
 
     try {
-      const response = await fetch('https://api.paystack.co/transaction/initialize', {
+      const response = await fetch(input.mobileMoney ? 'https://api.paystack.co/charge' : 'https://api.paystack.co/transaction/initialize', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${this.secretKey}`,
         },
-        body: JSON.stringify({
+        body: JSON.stringify(input.mobileMoney ? {
+          email,
+          amount: input.amountMinor,
+          currency: input.currency || 'GHS',
+          reference,
+          mobile_money: input.mobileMoney,
+          metadata: { payment_id: input.paymentId, order_id: input.orderId, ...(input.metadata || {}) },
+        } : {
           email,
           amount: input.amountMinor, // Pesewas (1 GHS = 100 pesewas)
           currency: input.currency || 'GHS',
@@ -93,6 +103,7 @@ export class PaystackProvider implements PaymentProvider {
         providerReference: data.data?.reference || reference,
         authorizationUrl: data.data?.authorization_url,
         accessCode: data.data?.access_code,
+        displayText: data.data?.display_text,
       };
     } catch (err: any) {
       throw new Error(`Paystack error: ${err.message}`);

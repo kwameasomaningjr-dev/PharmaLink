@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Icon } from './common/Icon';
 
-export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharmacyName, onPaymentSuccess }) {
-  if (!isOpen) return null;
-
+export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharmacyName, onPaymentSuccess, isLoading = false }) {
   const [network, setNetwork] = useState('MTN');
   const [phoneNumber, setPhoneNumber] = useState('0244123456');
   const [step, setStep] = useState('INPUT'); // 'INPUT' | 'PROMPT_WAIT' | 'SUCCESS'
@@ -10,10 +9,10 @@ export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharm
   const [ussdPin, setUssdPin] = useState('');
 
   const networks = [
-    { id: 'MTN', name: 'MTN MoMo', icon: '🟡', dialCode: '*170#' },
-    { id: 'TELECEL', name: 'Telecel Cash', icon: '🔴', dialCode: '*110#' },
-    { id: 'AT', name: 'AT Money', icon: '🔵', dialCode: '*110#' },
-    { id: 'CARD', name: 'Debit / Card', icon: '💳', dialCode: 'Online' },
+    { id: 'MTN', name: 'MTN MoMo', icon: 'circle', color: '#FFC107', dialCode: '*170#' },
+    { id: 'TELECEL', name: 'Telecel Cash', icon: 'circle', color: '#EF4444', dialCode: '*110#' },
+    { id: 'AT', name: 'AT Money', icon: 'circle', color: '#3B82F6', dialCode: '*110#' },
+    { id: 'CARD', name: 'Debit / Card', icon: 'creditCard', color: '#6366F1', dialCode: 'Online' },
   ];
 
   useEffect(() => {
@@ -42,20 +41,70 @@ export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharm
     setCountdown(5);
   };
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
-              📱
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>Ghana Mobile Money</h3>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>Instant, encrypted checkout</p>
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  // Skeleton loading state
+  if (isLoading) {
+    return (
+      <div className="modal-overlay">
+        <div className="modal-card skeleton-card" role="dialog" aria-modal="true" aria-labelledby="momo-checkout-modal-title" style={{ maxWidth: '480px' }}>
+          <div className="modal-header" style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div className="skeleton skeleton-avatar" style={{ width: '36px', height: '36px' }} />
+              <div>
+                <div className="skeleton-title" style={{ width: '60%' }} />
+                <div className="skeleton-text" style={{ width: '80%', marginTop: '0.3rem' }} />
+              </div>
             </div>
           </div>
-          <button className="modal-close" onClick={onClose}>&times;</button>
+          <div className="modal-body" style={{ padding: '1rem 1.25rem' }}>
+            <div className="skeleton skeleton-card" style={{ height: '80px', marginBottom: '1rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '100%', marginBottom: '0.5rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '100%', marginBottom: '0.5rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '60%', marginBottom: '1rem' }} />
+            <div className="skeleton skeleton-text" style={{ width: '100%', marginBottom: '1rem' }} />
+            <div className="skeleton skeleton-button" style={{ width: '100%' }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="momo-checkout-modal-title"
+        style={{ maxWidth: '480px' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="smartphone" size={18} style={{ color: 'var(--primary)' }} />
+            </div>
+            <div>
+              <h3 id="momo-checkout-modal-title" style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>Ghana Mobile Money</h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                <span className="badge badge-secondary" style={{ fontSize: '0.66rem', padding: '1px 5px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                  <Icon name="zap" size={10} /> Sandbox Simulator
+                </span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>MTN • Telecel • AT</span>
+              </div>
+            </div>
+          </div>
+          <button className="modal-close" onClick={onClose} aria-label="Close Mobile Money checkout">&times;</button>
         </div>
 
         <div className="modal-body">
@@ -93,7 +142,7 @@ export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharm
                     className={`momo-tab-btn ${network === net.id ? 'active' : ''}`}
                     onClick={() => setNetwork(net.id)}
                   >
-                    <span style={{ fontSize: '1.1rem' }}>{net.icon}</span>
+                    <Icon name={net.icon} size={18} style={{ color: net.color }} />
                     <span>{net.name}</span>
                   </button>
                 ))}
@@ -108,26 +157,25 @@ export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharm
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                   required
+                  aria-describedby="momo-phone-help"
                 />
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem', display: 'block' }}>
+                <span id="momo-phone-help" className="form-helper">
                   A secure authorization prompt will appear on your phone screen.
                 </span>
               </div>
 
               <button
                 type="submit"
-                className="btn btn-primary"
+                className="btn btn-primary btn-loading"
                 style={{
                   width: '100%',
                   padding: '0.9rem',
                   fontSize: '1rem',
                   fontWeight: 800,
                   marginTop: '1rem',
-                  background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                  boxShadow: '0 4px 14px rgba(5, 150, 105, 0.35)'
                 }}
               >
-                Send Payment Prompt (GHS {Number(totalAmount).toFixed(2)}) ➔
+                Send Payment Prompt (GHS {Number(totalAmount).toFixed(2)})
               </button>
             </form>
           )}
@@ -135,8 +183,8 @@ export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharm
           {step === 'PROMPT_WAIT' && (
             <div style={{ textAlign: 'center', padding: '1rem 0' }}>
               <div className="momo-ussd-simulator">
-                <div style={{ fontSize: '0.82rem', color: '#94a3b8', marginBottom: '0.5rem', letterSpacing: '0.05em' }}>
-                  [USSD PROMPT SIMULATOR]
+                <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: '0.5rem', letterSpacing: '0.04em' }}>
+                  [USSD PROMPT SIMULATOR · LOCAL TEST ENVIRONMENT]
                 </div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, color: '#f8fafc', lineHeight: 1.5, marginBottom: '0.75rem' }}>
                   Authorize payment of GHS {Number(totalAmount).toFixed(2)} to PharmaLink Ghana Ltd?

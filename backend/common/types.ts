@@ -37,7 +37,8 @@ export type PrescriptionStatus =
   | 'UNDER_REVIEW'
   | 'APPROVED'
   | 'REJECTED'
-  | 'CLARIFICATION_REQUIRED';
+  | 'CLARIFICATION_REQUIRED'
+  | 'PURGED';
 
 export type ProviderType = 'POS_API' | 'FILE' | 'OTHER';
 export type IntegrationStatus = 'CONNECTED' | 'DISCONNECTED' | 'ERROR' | 'PENDING';
@@ -62,6 +63,7 @@ export interface User {
   first_name: string;
   last_name: string | null;
   status: UserStatus;
+  token_version?: number;
   created_at: string;
   updated_at: string;
 }

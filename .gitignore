@@ -8,3 +8,4 @@ coverage/
 .DS_Store
 uploads/
 .pglite-absolute-probe
+.claude/settings.local.json

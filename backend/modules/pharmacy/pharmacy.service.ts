@@ -29,8 +29,29 @@ export interface CreatePharmacyInput {
   };
 }
 
+export interface UpdatePharmacyProfileInput {
+  display_name?: string;
+  address_line?: string;
+  city?: string;
+  region?: string;
+  latitude?: number;
+  longitude?: number;
+  phone?: string;
+  email?: string;
+  superintendent_name?: string | null;
+  superintendent_phone?: string | null;
+  opening_hours?: Record<string, any>;
+  fulfillment_options?: {
+    pickup: boolean;
+    delivery: boolean;
+    delivery_base_fee_minor?: number;
+    delivery_radius_km?: number;
+    response_window_minutes?: number;
+  };
+}
+
 export class PharmacyService {
-  public static async createPharmacy(input: CreatePharmacyInput, creatorUserId: string): Promise<Pharmacy> {
+  public static async createPharmacy(input: CreatePharmacyInput, creatorUserId: string, correlationId?: string): Promise<Pharmacy> {
     if (!input.legal_name || !input.display_name || !input.address_line || !input.city || !input.region || !input.phone) {
       throw new ValidationError('Legal name, display name, address, city, region and phone are required.');
     }
@@ -93,6 +114,7 @@ export class PharmacyService {
       eventType: 'PHARMACY_ONBOARDED',
       entityType: 'PHARMACY',
       entityId: pharmacyId,
+      correlationId,
       metadata: { display_name: input.display_name },
     });
 
@@ -107,17 +129,16 @@ export class PharmacyService {
 
   public static async updatePharmacy(
     pharmacyId: string,
-    updates: Partial<CreatePharmacyInput> & { verification_status?: PharmacyVerificationStatus },
-    actorUserId: string
+    updates: UpdatePharmacyProfileInput,
+    actorUserId: string,
+    correlationId?: string
   ): Promise<Pharmacy> {
     const existing = await this.getPharmacyById(pharmacyId);
     if (!existing) {
       throw new NotFoundError('Pharmacy');
     }
 
-    const legal_name = updates.legal_name ?? existing.legal_name;
     const display_name = updates.display_name ?? existing.display_name;
-    const license_number = updates.license_number ?? existing.license_number;
     const address_line = updates.address_line ?? existing.address_line;
     const city = updates.city ?? existing.city;
     const region = updates.region ?? existing.region;
@@ -131,21 +152,17 @@ export class PharmacyService {
       : JSON.stringify(existing.fulfillment_options);
     const superintendent_name = updates.superintendent_name !== undefined ? updates.superintendent_name : existing.superintendent_name;
     const superintendent_phone = updates.superintendent_phone !== undefined ? updates.superintendent_phone : existing.superintendent_phone;
-    const pcg_number = updates.pcg_number !== undefined ? updates.pcg_number : existing.pcg_number;
-    const verification_status = updates.verification_status ?? existing.verification_status;
 
     await db.query(
       `UPDATE pharmacies SET
-        legal_name = $1, display_name = $2, license_number = $3, address_line = $4,
-        city = $5, region = $6, latitude = $7, longitude = $8, phone = $9, email = $10,
-        opening_hours = $11, fulfillment_options = $12, verification_status = $13,
-        superintendent_name = $14, superintendent_phone = $15, pcg_number = $16,
+        display_name = $1, address_line = $2, city = $3, region = $4,
+        latitude = $5, longitude = $6, phone = $7, email = $8,
+        opening_hours = $9, fulfillment_options = $10,
+        superintendent_name = $11, superintendent_phone = $12,
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $17`,
+       WHERE id = $13`,
       [
-        legal_name,
         display_name,
-        license_number,
         address_line,
         city,
         region,
@@ -155,10 +172,8 @@ export class PharmacyService {
         email,
         opening_hours,
         fulfillment_options,
-        verification_status,
         superintendent_name,
         superintendent_phone,
-        pcg_number,
         pharmacyId,
       ]
     );
@@ -169,6 +184,7 @@ export class PharmacyService {
       eventType: 'PHARMACY_UPDATED',
       entityType: 'PHARMACY',
       entityId: pharmacyId,
+      correlationId,
       metadata: { updates },
     });
 
@@ -253,7 +269,8 @@ export class PharmacyService {
   public static async updateVerificationStatus(
     pharmacyId: string,
     verificationStatus: PharmacyVerificationStatus,
-    actorUserId: string
+    actorUserId: string,
+    correlationId?: string
   ): Promise<Pharmacy> {
     const pharmacy = await this.getPharmacyById(pharmacyId);
     if (!pharmacy) throw new NotFoundError('Pharmacy');
@@ -276,6 +293,7 @@ export class PharmacyService {
       eventType: 'PHARMACY_VERIFICATION_UPDATED',
       entityType: 'PHARMACY',
       entityId: pharmacyId,
+      correlationId,
       metadata: {
         previous_status: pharmacy.verification_status,
         new_status: verificationStatus,
@@ -321,7 +339,8 @@ export class PharmacyService {
       first_name: string;
       last_name?: string;
       role?: 'ADMIN' | 'STAFF';
-    }
+    },
+    correlationId?: string
   ): Promise<any> {
     if (!input.email && !input.phone) {
       throw new ValidationError('Email or phone number is required to invite a staff member.');
@@ -386,6 +405,7 @@ export class PharmacyService {
       eventType: 'STAFF_INVITED',
       entityType: 'PHARMACY_USER',
       entityId: userId,
+      correlationId,
       metadata: { role, email: cleanEmail },
     });
 
@@ -408,7 +428,8 @@ export class PharmacyService {
     pharmacyId: string,
     adminUserId: string,
     staffUserId: string,
-    updates: { role?: 'ADMIN' | 'STAFF'; status?: 'ACTIVE' | 'DISABLED' }
+    updates: { role?: 'ADMIN' | 'STAFF'; status?: 'ACTIVE' | 'DISABLED' },
+    correlationId?: string
   ): Promise<any> {
     const existing = await db.query(
       `SELECT pu.*, u.first_name, u.last_name, u.email, u.phone
@@ -445,6 +466,7 @@ export class PharmacyService {
       eventType: 'STAFF_UPDATED',
       entityType: 'PHARMACY_USER',
       entityId: staffUserId,
+      correlationId,
       metadata: { new_role: newRole, new_status: newStatus },
     });
 
@@ -465,7 +487,8 @@ export class PharmacyService {
   public static async removeStaffMember(
     pharmacyId: string,
     adminUserId: string,
-    staffUserId: string
+    staffUserId: string,
+    correlationId?: string
   ): Promise<void> {
     if (staffUserId === adminUserId) {
       throw new ValidationError(
@@ -489,6 +512,7 @@ export class PharmacyService {
       eventType: 'STAFF_REMOVED',
       entityType: 'PHARMACY_USER',
       entityId: staffUserId,
+      correlationId,
       metadata: {},
     });
   }

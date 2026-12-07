@@ -14,11 +14,13 @@ export interface RegisterInput {
   last_name?: string;
   role?: UserRole;
   pharmacy_id?: string;
+  correlationId?: string;
 }
 
 export interface LoginInput {
   identifier: string; // email or phone
   password: string;
+  correlationId?: string;
 }
 
 export function normalizePhone(phone?: string | null): string | null {
@@ -38,7 +40,7 @@ export function normalizePhone(phone?: string | null): string | null {
 }
 
 export class AuthService {
-  public static async register(input: RegisterInput): Promise<{ user: Partial<User>; token: string }> {
+  public static async register(input: RegisterInput, correlationId?: string): Promise<{ user: Partial<User>; token: string }> {
     if (!input.email && !input.phone) {
       throw new ValidationError('At least an email address or phone number is required.');
     }
@@ -100,6 +102,7 @@ export class AuthService {
       eventType: 'USER_REGISTERED',
       entityType: 'USER',
       entityId: userId,
+      correlationId,
       metadata: { role, email: cleanEmail },
     });
 
@@ -110,6 +113,7 @@ export class AuthService {
       role,
       first_name: input.first_name,
       last_name: input.last_name || null,
+      token_version: 1,
     };
 
     const token = generateToken(authUser);
@@ -128,7 +132,7 @@ export class AuthService {
     };
   }
 
-  public static async login(input: LoginInput): Promise<{ user: Partial<User>; pharmacy?: any; token: string }> {
+  public static async login(input: LoginInput, correlationId?: string): Promise<{ user: Partial<User>; pharmacy?: any; token: string }> {
     if (!input.identifier || !input.password) {
       throw new ValidationError('Email/phone and password are required.');
     }
@@ -140,14 +144,14 @@ export class AuthService {
     if (isEmail) {
       const cleanEmail = identifier.toLowerCase();
       userRes = await db.query(
-        `SELECT id, email, phone, password_hash, role, first_name, last_name, status FROM users WHERE LOWER(email) = LOWER($1)`,
+        `SELECT id, email, phone, password_hash, role, first_name, last_name, status, token_version FROM users WHERE LOWER(email) = LOWER($1)`,
         [cleanEmail]
       );
     } else {
       const cleanPhone = normalizePhone(identifier);
       const digitsOnly = identifier.replace(/\D/g, '');
       userRes = await db.query(
-        `SELECT id, email, phone, password_hash, role, first_name, last_name, status FROM users
+        `SELECT id, email, phone, password_hash, role, first_name, last_name, status, token_version FROM users
          WHERE phone = $1
             OR phone = $2
             OR REPLACE(REPLACE(REPLACE(phone, '+', ''), ' ', ''), '-', '') = $3`,
@@ -197,6 +201,7 @@ export class AuthService {
       last_name: row.last_name,
       pharmacy_id: pharmacyInfo?.pharmacy_id || undefined,
       pharmacy_role: pharmacyInfo?.pharmacy_staff_role || undefined,
+      token_version: row.token_version ?? 1,
     };
 
     const token = generateToken(authUser);
@@ -207,6 +212,7 @@ export class AuthService {
       eventType: 'USER_LOGIN',
       entityType: 'USER',
       entityId: row.id,
+      correlationId,
     });
 
     return {
@@ -270,7 +276,8 @@ export class AuthService {
 
   public static async updateProfile(
     userId: string,
-    input: { first_name?: string; last_name?: string; phone?: string }
+    input: { first_name?: string; last_name?: string; phone?: string },
+    correlationId?: string
   ) {
     const existing = await db.query(`SELECT id, phone FROM users WHERE id = $1`, [userId]);
     if (existing.rowCount === 0) throw new NotFoundError('User');
@@ -303,6 +310,7 @@ export class AuthService {
       eventType: 'USER_PROFILE_UPDATED',
       entityType: 'USER',
       entityId: userId,
+      correlationId,
       metadata: { fields: Object.keys(input) },
     });
 
@@ -311,7 +319,8 @@ export class AuthService {
 
   public static async changePassword(
     userId: string,
-    input: { current_password: string; new_password: string }
+    input: { current_password: string; new_password: string },
+    correlationId?: string
   ) {
     if (!input.current_password || !input.new_password) {
       throw new ValidationError('Current password and new password are required.');
@@ -329,10 +338,15 @@ export class AuthService {
     }
 
     const newHash = await bcrypt.hash(input.new_password, 10);
-    await db.query(`UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [
-      newHash,
-      userId,
-    ]);
+    const updateRes = await db.query(
+      `UPDATE users
+       SET password_hash = $1, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING id, email, phone, role, first_name, last_name, token_version`,
+      [newHash, userId]
+    );
+
+    const updatedUser = updateRes.rows[0];
 
     await AuditService.recordEvent({
       actorUserId: userId,
@@ -340,8 +354,33 @@ export class AuthService {
       eventType: 'USER_PASSWORD_CHANGED',
       entityType: 'USER',
       entityId: userId,
+      correlationId,
+      metadata: { token_version: updatedUser.token_version },
     });
 
-    return { success: true, message: 'Password updated successfully.' };
+    let pharmacyInfo: any = null;
+    if (updatedUser.role === 'PHARMACY_ADMIN' || updatedUser.role === 'PHARMACY_STAFF') {
+      const pRes = await db.query(
+        `SELECT pu.pharmacy_id, pu.role as pharmacy_staff_role
+         FROM pharmacy_users pu
+         WHERE pu.user_id = $1 AND pu.status = 'ACTIVE' LIMIT 1`,
+        [userId]
+      );
+      if (pRes.rowCount > 0) pharmacyInfo = pRes.rows[0];
+    }
+
+    const token = generateToken({
+      id: updatedUser.id,
+      email: updatedUser.email,
+      phone: updatedUser.phone,
+      role: updatedUser.role,
+      first_name: updatedUser.first_name,
+      last_name: updatedUser.last_name,
+      pharmacy_id: pharmacyInfo?.pharmacy_id,
+      pharmacy_role: pharmacyInfo?.pharmacy_staff_role,
+      token_version: updatedUser.token_version,
+    });
+
+    return { success: true, message: 'Password updated successfully.', token };
   }
 }

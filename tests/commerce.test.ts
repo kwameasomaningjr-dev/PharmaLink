@@ -265,4 +265,70 @@ describe('owned commerce and integration contracts', () => {
     expect(foundOrder.status).toBe('REJECTED');
     expect(foundOrder.payment_status).toBe('REFUNDED');
   });
+
+  it('supports cross-platform cart CRUD with authoritative pricing and user isolation', async () => {
+    await request(app)
+      .delete('/v1/cart')
+      .set('Authorization', `Bearer ${customerToken}`);
+
+    // Invalid quantity rejected
+    const invalidQty = await request(app)
+      .post('/v1/cart')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        medicine_id: 'a1111111-1111-1111-1111-111111111111',
+        pharmacy_id: 'e1111111-1111-1111-1111-111111111111',
+        quantity: 0,
+      });
+    expect(invalidQty.status).toBe(422);
+
+    // Client-supplied unit_price_minor tampering is ignored in favor of inventory price
+    const added = await request(app)
+      .post('/v1/cart')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        medicine_id: 'a1111111-1111-1111-1111-111111111111',
+        pharmacy_id: 'e1111111-1111-1111-1111-111111111111',
+        quantity: 2,
+        unit_price_minor: 1,
+      });
+    expect(added.status).toBe(201);
+    expect(added.body.data.id).toBeTruthy();
+    expect(added.body.data.quantity).toBe(2);
+    expect(added.body.data.unit_price_minor).toBeGreaterThan(1);
+
+    const cartItemId = added.body.data.id;
+
+    // GET /cart joins medicine & pharmacy metadata
+    const listRes = await request(app)
+      .get('/v1/cart')
+      .set('Authorization', `Bearer ${customerToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data.length).toBe(1);
+    expect(listRes.body.data[0].generic_name).toBeTruthy();
+    expect(listRes.body.data[0].pharmacy_name).toBeTruthy();
+    expect(typeof listRes.body.data[0].prescription_required).toBe('boolean');
+
+    // Another user cannot update or delete this customer's cart item
+    const crossUserPatch = await request(app)
+      .patch(`/v1/cart/${cartItemId}`)
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send({ quantity: 5 });
+    expect(crossUserPatch.status).toBe(404);
+
+    // Owner updates quantity cleanly
+    const patchRes = await request(app)
+      .patch(`/v1/cart/${cartItemId}`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ quantity: 3 });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.quantity).toBe(3);
+
+    // Owner deletes item
+    const delRes = await request(app)
+      .delete(`/v1/cart/${cartItemId}`)
+      .set('Authorization', `Bearer ${customerToken}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.data.removed).toBe(true);
+  });
 });

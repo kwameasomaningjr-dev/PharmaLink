@@ -1,5 +1,6 @@
 import React from 'react';
 import { PlatformAnalyticsHeatmap } from '../components/PlatformAnalyticsHeatmap';
+import { Icon } from '../components/common/Icon';
 
 export function PlatformOperationsDashboard({
   pharmacies = [],
@@ -33,7 +34,9 @@ export function PlatformOperationsDashboard({
     <div className="admin-page">
       <div className="admin-page-header">
         <div>
-          <span className="admin-eyebrow">🛡️ PLATFORM OPERATIONS</span>
+          <span className="admin-eyebrow" style={{ display: 'inline-flex', alignItems: 'center' }}>
+            <Icon name="shield" size={13} style={{ marginRight: '4px' }} /> PLATFORM OPERATIONS
+          </span>
           <h1>{pageTitle}</h1>
           <p>
             {isVerificationPage
@@ -140,9 +143,18 @@ export function PlatformOperationsDashboard({
                   </div>
 
                   <div className="admin-touch-card-details">
-                    <div>📍 <strong>Location:</strong> {pharmacy.city}, {pharmacy.region}</div>
-                    <div>📜 <strong>License:</strong> {pharmacy.license_number || 'Not provided'}</div>
-                    <div>🕒 <strong>Updated:</strong> {pharmacy.updated_at ? new Date(pharmacy.updated_at).toLocaleDateString() : 'Not available'}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Icon name="pin" size={12} />
+                      <span><strong>Location:</strong> {pharmacy.city}, {pharmacy.region}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Icon name="fileText" size={12} />
+                      <span><strong>License:</strong> {pharmacy.license_number || 'Not provided'}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Icon name="clock" size={12} />
+                      <span><strong>Updated:</strong> {pharmacy.updated_at ? new Date(pharmacy.updated_at).toLocaleDateString() : 'Not available'}</span>
+                    </div>
                   </div>
 
                   <div className="admin-touch-card-actions">

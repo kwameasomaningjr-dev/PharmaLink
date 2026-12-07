@@ -18,6 +18,7 @@ import { HowItWorksPage } from './pages/HowItWorksPage';
 import { PrescriptionsPage } from './pages/PrescriptionsPage';
 import { PlatformOperationsDashboard } from './pages/PlatformOperationsPage';
 import { PharmacySettingsPage } from './pages/PharmacySettingsPage';
+import { PickSlipModal } from './components/PickSlipModal';
 import { LegalPage } from './pages/LegalPage';
 
 class ErrorBoundary extends Component {
@@ -38,7 +39,9 @@ class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <div style={{ padding: '60px 20px', textAlign: 'center', fontFamily: 'Outfit, sans-serif', maxWidth: '600px', margin: '40px auto' }}>
-          <div style={{ fontSize: '56px', marginBottom: '16px' }}>⚠️</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+            <Icon name="alertTriangle" size={54} style={{ color: '#f59e0b' }} />
+          </div>
           <h2 style={{ fontSize: '26px', fontWeight: 800, marginBottom: '12px' }}>Something went wrong loading PharmaLink</h2>
           <p style={{ color: 'var(--text-muted, #64748b)', marginBottom: '24px', lineHeight: 1.6 }}>
             {this.state.error?.message || 'An unexpected error occurred while rendering the portal.'}
@@ -106,11 +109,11 @@ function pageFromPath(pathname) {
 
 function adminPageFromPath(pathname, portal) {
   const prefix = portal === 'platform' ? '/platform/' : '/pharmacy/';
-  if (!pathname.startsWith(prefix)) return portal === 'platform' ? 'network' : 'overview';
+  if (!pathname.startsWith(prefix)) return portal === 'platform' ? 'network' : 'orders';
   const page = pathname.slice(prefix.length);
   if (portal === 'platform' && ['network', 'verification', 'analytics', 'audit'].includes(page)) return page;
-  if (portal === 'pharmacy' && ['overview', 'orders', 'inventory', 'prescriptions', 'settings'].includes(page)) return page;
-  return portal === 'platform' ? 'network' : 'overview';
+  if (portal === 'pharmacy' && ['orders', 'inventory', 'prescriptions', 'settings'].includes(page)) return page;
+  return portal === 'platform' ? 'network' : 'orders';
 }
 
 // Page and Hero components extracted to ./pages/ and ./components/common/
@@ -188,6 +191,14 @@ function App() {
       : adminPageFromPath(pathname, 'pharmacy');
   });
   const [platformFilter, setPlatformFilter] = useState('ALL');
+
+  // Normalize legacy or root pharmacy URLs directly to /pharmacy/orders
+  useEffect(() => {
+    const pathname = window.location.pathname;
+    if (pathname === '/pharmacy' || pathname === '/pharmacy/' || pathname === '/pharmacy/overview') {
+      window.history.replaceState({}, '', '/pharmacy/orders');
+    }
+  }, []);
   
   // Auth state with localStorage persistence
   const [currentUser, setCurrentUser] = useState(() => {
@@ -355,6 +366,7 @@ function App() {
   const [isMoMoModalOpen, setIsMoMoModalOpen] = useState(false);
   const [selectedPrescriptionForReview, setSelectedPrescriptionForReview] = useState(null);
   const [pharmacyOrderViewMode, setPharmacyOrderViewMode] = useState('kanban'); // 'kanban' | 'table'
+  const [activePickSlipOrder, setActivePickSlipOrder] = useState(null);
 
   // Custom location search input inside location modal
   const [customCitySearch, setCustomCitySearch] = useState('');
@@ -417,6 +429,57 @@ function App() {
 
   // POS Sync Form
   const [posTerminalId, setPosTerminalId] = useState('POS-TERMINAL-01');
+
+  // Global Escape key listener to close active modal (WCAG 2.1.2)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (rejectModalOrder && !isSubmittingReject) {
+          setRejectModalOrder(null);
+        } else if (selectedPrescriptionForReview) {
+          setSelectedPrescriptionForReview(null);
+        } else if (isMoMoModalOpen) {
+          setIsMoMoModalOpen(false);
+        } else if (selectedMedicineDetail) {
+          setSelectedMedicineDetail(null);
+        } else if (isMyOrdersOpen) {
+          setIsMyOrdersOpen(false);
+        } else if (isLocationModalOpen) {
+          setIsLocationModalOpen(false);
+        } else if (isCartOpen) {
+          setIsCartOpen(false);
+        } else if (pharmacyConflictItem) {
+          setPharmacyConflictItem(null);
+        } else if (isRxModalOpen) {
+          setIsRxModalOpen(false);
+        } else if (isLoginOpen) {
+          setIsLoginOpen(false);
+        } else if (isRegisterOpen) {
+          setIsRegisterOpen(false);
+        } else if (isPhysicalStockModalOpen) {
+          setIsPhysicalStockModalOpen(false);
+        } else if (isCsvImportModalOpen) {
+          setIsCsvImportModalOpen(false);
+        } else if (isPosModalOpen) {
+          setIsPosModalOpen(false);
+        } else if (isNotificationsOpen) {
+          setIsNotificationsOpen(false);
+        } else if (isProfileOpen) {
+          setIsProfileOpen(false);
+        } else if (isInstallGuideOpen) {
+          setIsInstallGuideOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    rejectModalOrder, isSubmittingReject, selectedPrescriptionForReview,
+    isMoMoModalOpen, selectedMedicineDetail, isMyOrdersOpen, isLocationModalOpen,
+    isCartOpen, pharmacyConflictItem, isRxModalOpen, isLoginOpen, isRegisterOpen,
+    isPhysicalStockModalOpen, isCsvImportModalOpen, isPosModalOpen,
+    isNotificationsOpen, isProfileOpen, isInstallGuideOpen
+  ]);
 
   // Toast Banners
   const [toasts, setToasts] = useState([]);
@@ -569,7 +632,7 @@ function App() {
             if (currentPath.startsWith('/pharmacy/')) {
               setActiveAdminPage(adminPageFromPath(currentPath, 'pharmacy'));
             } else {
-              setActiveAdminPage('overview');
+              setActiveAdminPage('orders');
             }
             loadPharmacyData(currentToken);
           } else {
@@ -715,12 +778,16 @@ function App() {
         setActivePortal('pharmacy');
         setActiveAdminPage(page);
         if (['orders', 'inventory', 'prescriptions'].includes(page)) setActivePharmTab(page);
+        if (pathname === '/pharmacy' || pathname === '/pharmacy/' || pathname === '/pharmacy/overview') {
+          window.history.replaceState({}, '', '/pharmacy/orders');
+        }
       } else if (currentUser?.role === 'PLATFORM_OPS') {
         setActivePortal('platform');
         setActiveAdminPage('network');
       } else if (currentUser?.role === 'PHARMACY_ADMIN' || currentUser?.role === 'PHARMACY_STAFF') {
         setActivePortal('pharmacy');
-        setActiveAdminPage('overview');
+        setActiveAdminPage('orders');
+        setActivePharmTab('orders');
       } else {
         setActivePage(pageFromPath(pathname));
         setActivePortal('customer');
@@ -746,7 +813,7 @@ function App() {
           lng,
           name: getNearestCityName(lat, lng)
         });
-        showToast(`📍 Proximity updated near ${getNearestCityName(lat, lng)}.`, 'success');
+        showToast(`Proximity updated near ${getNearestCityName(lat, lng)}.`, 'success');
         setIsLocationModalOpen(false);
       },
       (err) => {
@@ -850,9 +917,10 @@ function App() {
         loadPlatformData(data.data.token);
       } else if (data.data.user.role === 'PHARMACY_ADMIN' || data.data.user.role === 'PHARMACY_STAFF') {
         setActivePortal('pharmacy');
-        setActiveAdminPage('overview');
-        window.history.replaceState({}, '', '/pharmacy/overview');
-        showToast(`Welcome to Pharmacy Operations, ${data.data.user.first_name}!`, 'success');
+        setActiveAdminPage('orders');
+        setActivePharmTab('orders');
+        window.history.replaceState({}, '', '/pharmacy/orders');
+        showToast(`Welcome to Pharmacy Dispensary, ${data.data.user.first_name}!`, 'success');
         loadPharmacyData(data.data.token);
       } else {
         setActivePortal('customer');
@@ -1357,6 +1425,27 @@ function App() {
     }
   };
 
+  // Option B: Reconcile Cash Payment at Dispensary Counter
+  const handleReconcileCounterPayment = async (orderId) => {
+    try {
+      const res = await fetch(`/v1/payments/orders/${orderId}/reconcile-counter`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${currentToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const data = await res.json();
+      if (!res.ok || !data.data) {
+        throw new Error(data.error?.message || 'Failed to reconcile counter payment');
+      }
+      showToast('Counter cash payment reconciled and marked paid!', 'success');
+      loadPharmacyData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
   // Pharmacy Actions: Reject Order via In-App Modal
   const openRejectModal = (order) => {
     setRejectModalOrder(order);
@@ -1584,6 +1673,9 @@ function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       
       {/* INITIAL INTRO SPLASH SCENE */}
       {showSplash && (
@@ -1629,12 +1721,17 @@ function App() {
       {activePortal === 'customer' ? (
       <header className="navbar">
         <div className="navbar-container">
-          <div className="brand-wrapper clickable" onClick={() => navigateTo('home')}>
+          <button
+            type="button"
+            className="brand-wrapper clickable"
+            onClick={() => navigateTo('home')}
+            aria-label="GH PharmaLink Home"
+          >
             <div className="brand-logo-badge">
               <img src="/logo.png" alt="GH PharmaLink Logo" className="brand-logo-img" />
             </div>
-            <span>GH PharmaLink</span>
-          </div>
+            <span><span className="brand-prefix">GH </span>PharmaLink</span>
+          </button>
 
           <nav className="nav-links">
             <button className={activePage === 'home' && activePortal === 'customer' ? 'active' : ''} onClick={() => navigateTo('home')}>Home</button>
@@ -1648,7 +1745,7 @@ function App() {
             {/* Pharmacy / Platform Portal Switcher Pill */}
             {isPharmacyUser && (
               <button
-                className="btn btn-sm btn-primary"
+                className="btn btn-sm btn-primary portal-switcher-btn"
                 onClick={() => {
                   const targetPortal = currentUser?.role === 'PLATFORM_OPS' ? 'platform' : 'pharmacy';
                   const targetPage = targetPortal === 'platform' ? 'network' : 'overview';
@@ -1660,7 +1757,11 @@ function App() {
                 }}
                 title={currentUser?.role === 'PLATFORM_OPS' ? 'Go to Platform Operations Portal' : 'Go to Pharmacy Operations Dashboard'}
               >
-                {currentUser?.role === 'PLATFORM_OPS' ? '🛡️ Platform Operations' : '🏥 Pharmacy Operations'}
+                <span className="portal-icon" aria-hidden="true">
+                  <Icon name={currentUser?.role === 'PLATFORM_OPS' ? 'shield' : 'hospital'} size={15} />
+                </span>
+                <span className="portal-label-full">{currentUser?.role === 'PLATFORM_OPS' ? 'Platform Operations' : 'Pharmacy Operations'}</span>
+                <span className="portal-label-short" aria-hidden="true">Ops</span>
               </button>
             )}
 
@@ -1672,36 +1773,42 @@ function App() {
               aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             >
-              <span aria-hidden="true">{isDarkMode ? '☀️' : '🌙'}</span>
+              <Icon name={isDarkMode ? 'sun' : 'moon'} size={16} />
             </button>
 
             {/* Location Selector Pill */}
             <button
+              type="button"
               className="location-pill clickable"
               onClick={() => setIsLocationModalOpen(true)}
+              aria-label={`Current location: ${location.name.split(',')[0]}. Click to change location`}
               title="Click to change location or detect GPS anywhere in Ghana"
             >
-              <span>📍</span>
-              <span style={{ fontWeight: 700 }}>{location.name.split(',')[0]}</span>
-              <span style={{ fontSize: '0.75rem', opacity: 0.8 }}>✏️</span>
+              <Icon name="pin" size={13} />
+              <span className="location-name">{location.name.split(',')[0]}</span>
+              <span className="location-edit-icon" aria-hidden="true" style={{ opacity: 0.8, display: 'inline-flex' }}>
+                <Icon name="pencil" size={11} />
+              </span>
             </button>
 
             {/* Auth Actions */}
             {currentUser ? (
               <>
                 <button
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm nav-orders-btn"
                   onClick={() => { setIsMyOrdersOpen(true); fetchMyOrders(); }}
                   title="View your orders & counter pickup status"
+                  aria-label="View your orders & counter pickup status"
                 >
-                  📋 Orders
+                  <Icon name="orders" size={14} />
+                  <span className="nav-btn-label">Orders</span>
                 </button>
                 <button
                   className="btn btn-secondary btn-sm notification-trigger"
                   onClick={() => { setIsNotificationsOpen(true); fetchNotifications(); }}
                   aria-label={`Open notifications${myNotifications.some((notification) => !notification.read_at) ? `, ${myNotifications.filter((notification) => !notification.read_at).length} unread` : ''}`}
                 >
-                  🔔
+                  <Icon name="bell" size={16} />
                   {myNotifications.some((notification) => !notification.read_at) && (
                     <span className="notification-badge">
                       {myNotifications.filter((notification) => !notification.read_at).length > 99
@@ -1710,24 +1817,37 @@ function App() {
                     </span>
                   )}
                 </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => setIsProfileOpen(true)}>
-                  👤 {currentUser.first_name}
+                <button
+                  className="btn btn-secondary btn-sm nav-profile-btn"
+                  onClick={() => setIsProfileOpen(true)}
+                  title={`Signed in as ${currentUser.first_name} ${currentUser.last_name || ''}`}
+                  aria-label={`User profile: ${currentUser.first_name}`}
+                >
+                  <Icon name="user" size={14} />
+                  <span className="nav-btn-label">{currentUser.first_name}</span>
                 </button>
               </>
             ) : (
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button className="btn btn-secondary btn-sm" onClick={() => { setLoginIdentifier(''); setLoginPassword(''); setIsLoginOpen(true); }}>
+              <div className="nav-auth-group" style={{ display: 'flex', gap: '0.35rem' }}>
+                <button className="btn btn-secondary btn-sm nav-signin-btn" onClick={() => { setLoginIdentifier(''); setLoginPassword(''); setIsLoginOpen(true); }}>
                   Sign in
                 </button>
-                <button className="btn btn-primary btn-sm" onClick={() => { setRegisterRole('CUSTOMER'); setIsRegisterOpen(true); }}>
-                  Create account
+                <button className="btn btn-accent btn-sm nav-register-btn" onClick={() => { setRegisterRole('CUSTOMER'); setIsRegisterOpen(true); }}>
+                  <span className="nav-register-full">Create account</span>
+                  <span className="nav-register-short">Join</span>
                 </button>
               </div>
             )}
 
             {/* Cart Button */}
-            <button className="btn btn-secondary btn-sm" style={{ padding: '0.45rem 0.75rem' }} onClick={() => setIsCartOpen(true)}>
-              🛍️ <span className="badge badge-verified" style={{ marginLeft: '4px' }}>{cart.items.reduce((sum, i) => sum + i.quantity, 0)}</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm nav-cart-btn"
+              onClick={() => setIsCartOpen(true)}
+              aria-label={`Shopping cart, ${cart.items.reduce((sum, i) => sum + i.quantity, 0)} items`}
+              title="View your shopping cart"
+            >
+              <Icon name="shoppingBag" size={15} /> <span className="badge badge-verified nav-cart-badge">{cart.items.reduce((sum, i) => sum + i.quantity, 0)}</span>
             </button>
           </div>
         </div>
@@ -1744,7 +1864,9 @@ function App() {
           </div>
         </div>
         <div className="admin-topbar-actions">
-          <span className="admin-user-label">👤 {currentUser?.first_name} {currentUser?.last_name || ''}</span>
+          <span className="admin-user-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <Icon name="user" size={14} /> {currentUser?.first_name} {currentUser?.last_name || ''}
+          </span>
           <button
             className="theme-toggle"
             type="button"
@@ -1752,7 +1874,7 @@ function App() {
             aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            <span aria-hidden="true">{isDarkMode ? '☀️' : '🌙'}</span>
+            <Icon name={isDarkMode ? 'sun' : 'moon'} size={16} />
           </button>
           <button className="btn btn-secondary btn-sm" onClick={() => setIsProfileOpen(true)}>
             Account
@@ -1762,7 +1884,7 @@ function App() {
       )}
 
       {/* MAIN CONTENT CONTAINER */}
-      <main style={{ flex: 1 }}>
+      <main id="main-content" tabIndex={-1} style={{ flex: 1, outline: 'none' }}>
         {activePortal === 'customer' ? (
           activePage === 'home' ? (
             <div>
@@ -1785,14 +1907,16 @@ function App() {
 
                       {/* Search Bar */}
                       <form className="hero-search-form" onSubmit={(e) => { e.preventDefault(); navigateTo('medicines'); performSearch(searchQuery); }}>
-                        <Icon name="search" size={20} style={{ marginLeft: '0.75rem', color: 'var(--text-muted)', flexShrink: 0 }} />
-                        <input
-                          className="hero-search-input"
-                          placeholder="Search Paracetamol, Amoxicillin, Vitamin C, Coartem..."
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                        <button type="submit" className="btn btn-primary hero-search-btn">
+                        <div className="hero-search-field">
+                          <Icon name="search" size={20} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                          <input
+                            className="hero-search-input"
+                            placeholder="Search Paracetamol, Amoxicillin, Vitamin C, Coartem..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                          />
+                        </div>
+                        <button type="submit" className="btn btn-accent hero-search-btn">
                           {isSearching ? 'Searching...' : 'Search'}
                         </button>
                       </form>
@@ -1815,7 +1939,7 @@ function App() {
                           ))}
                         </div>
 
-                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={requestGeoLocation}
@@ -1854,7 +1978,7 @@ function App() {
                       <h3 style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: '0.75rem' }}>Upload doctor's prescription</h3>
                       <p style={{ fontSize: '0.85rem', opacity: 0.9, marginTop: '0.25rem', lineHeight: 1.5 }}>Snap a photo, get verified by a pharmacist, receive express delivery.</p>
                     </div>
-                    <button className="btn btn-secondary btn-sm" style={{ marginTop: '1rem', width: 'fit-content' }} onClick={() => setIsRxModalOpen(true)}>
+                    <button className="btn btn-accent btn-sm" style={{ marginTop: '1rem', width: 'fit-content' }} onClick={() => setIsRxModalOpen(true)}>
                       Upload Rx now →
                     </button>
                   </div>
@@ -1909,7 +2033,9 @@ function App() {
                     <h2 className="section-title">Verified Medicines Near You</h2>
                     <p className="section-sub">Live stock signals matched to partner pharmacies closest to {location.name}.</p>
                   </div>
-                  <button className="btn btn-outline btn-sm" onClick={() => performSearch(searchQuery)}>🔄 Refresh Stock</button>
+                  <button className="btn btn-outline btn-sm" onClick={() => performSearch(searchQuery)}>
+                    <Icon name="refresh" size={13} style={{ marginRight: '4px' }} /> Refresh Stock
+                  </button>
                 </div>
 
                 <div className="products-grid">
@@ -1928,7 +2054,11 @@ function App() {
                         <div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
                             <span className={`badge ${badgeClass}`}>
-                              {isVerified ? '✓ Verified' : '⚡ Likely'}
+                              {isVerified ? (
+                                <><Icon name="check" size={12} style={{ marginRight: '3px' }} /> Verified</>
+                              ) : (
+                                <><Icon name="zap" size={12} style={{ marginRight: '3px' }} /> Likely</>
+                              )}
                             </span>
                             <span className={`badge ${requiresRx ? 'badge-rx' : 'badge-otc'}`}>
                               {requiresRx ? 'Rx Required' : 'OTC'}
@@ -1939,17 +2069,24 @@ function App() {
                           <p className="product-card-generic">{item.medicine.generic_name} • {item.medicine.formulation}</p>
 
                           <div className="pharmacy-match-pill">
-                            <div className="name">🏥 {item.pharmacy.display_name}</div>
-                            <div className="meta">📍 {item.pharmacy.address_line} ({item.distance_km} km away)</div>
-                            <div className="meta" style={{ color: 'var(--primary)', fontWeight: 700, marginTop: '3px' }}>
-                              🕒 {item.freshness} • {item.customer_status || (isVerified ? 'Confirmed in stock' : 'Likely in stock')}
+                            <div className="name" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <Icon name="hospital" size={14} />
+                              <span>{item.pharmacy.display_name}</span>
+                            </div>
+                            <div className="meta" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <Icon name="pin" size={12} />
+                              <span>{item.pharmacy.address_line} ({item.distance_km} km away)</span>
+                            </div>
+                            <div className="meta" style={{ color: 'var(--primary)', fontWeight: 700, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <Icon name="clock" size={12} />
+                              <span>{item.freshness} • {item.customer_status || (isVerified ? 'Confirmed in stock' : 'Likely in stock')}</span>
                             </div>
                           </div>
                         </div>
 
                         <div className="product-card-footer">
                           <div className="price-tag">{item.price.formatted}</div>
-                          <div style={{ display: 'flex', gap: '0.4rem' }}>
+                          <div className="product-card-actions" style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -1960,14 +2097,14 @@ function App() {
                               })}
                               title="Calculate dosage & view substitutes"
                             >
-                              🧮 Dosage
+                              <Icon name="calculator" size={13} style={{ marginRight: '4px' }} /> Dosage
                             </button>
                             <button
                               type="button"
                               className={`btn ${inCartQty > 0 ? 'btn-secondary' : 'btn-primary'} btn-sm`}
                               onClick={() => addToCart(item)}
                             >
-                              {inCartQty > 0 ? `In Cart (${inCartQty}) +` : '+ Add'}
+                              {inCartQty > 0 ? `In Cart (${inCartQty}) +` : <><Icon name="plus" size={13} style={{ marginRight: '3px' }} /> Add</>}
                             </button>
                           </div>
                         </div>
@@ -1985,7 +2122,9 @@ function App() {
                 <div className="steps-grid">
                   <div className="step-card">
                     <div className="step-icon-wrapper">
-                      <div className="step-icon">🔍</div>
+                      <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon name="search" size={24} />
+                      </div>
                       <div className="step-badge">Step 1</div>
                     </div>
                     <h3 style={{ fontSize: '1.2rem', fontWeight: 800, marginTop: '1.25rem' }}>Search or upload Rx</h3>
@@ -1996,7 +2135,9 @@ function App() {
 
                   <div className="step-card">
                     <div className="step-icon-wrapper">
-                      <div className="step-icon">📍</div>
+                      <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon name="pin" size={24} />
+                      </div>
                       <div className="step-badge">Step 2</div>
                     </div>
                     <h3 style={{ fontSize: '1.2rem', fontWeight: 800, marginTop: '1.25rem' }}>GPS proximity match</h3>
@@ -2007,7 +2148,9 @@ function App() {
 
                   <div className="step-card">
                     <div className="step-icon-wrapper">
-                      <div className="step-icon">🚚</div>
+                      <div className="step-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon name="truck" size={24} />
+                      </div>
                       <div className="step-badge">Step 3</div>
                     </div>
                     <h3 style={{ fontSize: '1.2rem', fontWeight: 800, marginTop: '1.25rem' }}>Pickup or delivery</h3>
@@ -2022,7 +2165,9 @@ function App() {
               <section className="container-page" style={{ marginTop: '3.5rem' }}>
                 <div className="trust-banner">
                   <div className="trust-item">
-                    <div className="trust-icon">🛡️</div>
+                    <div className="trust-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="shieldCheck" size={26} />
+                    </div>
                     <div>
                       <h4 style={{ fontWeight: 800, fontSize: '1rem' }}>Pharmacy Council Licensed</h4>
                       <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Every partner pharmacy is regulated and inspected.</p>
@@ -2030,7 +2175,9 @@ function App() {
                   </div>
 
                   <div className="trust-item">
-                    <div className="trust-icon">🚚</div>
+                    <div className="trust-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="truck" size={26} />
+                    </div>
                     <div>
                       <h4 style={{ fontWeight: 800, fontSize: '1rem' }}>Cold-chain Ready</h4>
                       <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Temperature-sensitive insulins and vaccines handled safely.</p>
@@ -2038,7 +2185,9 @@ function App() {
                   </div>
 
                   <div className="trust-item">
-                    <div className="trust-icon">🕒</div>
+                    <div className="trust-icon" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="clock" size={26} />
+                    </div>
                     <div>
                       <h4 style={{ fontWeight: 800, fontSize: '1rem' }}>Same-Day Delivery</h4>
                       <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>Across Accra, Kumasi, Takoradi, Tema, and beyond.</p>
@@ -2104,20 +2253,39 @@ function App() {
               </div>
               {activePortal === 'platform' ? (
                 <>
-                  <button className={activeAdminPage === 'network' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'network')}>▦ Pharmacy network</button>
-                  <button className={activeAdminPage === 'verification' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'verification')}>✓ Verification queue</button>
-                  <button className={activeAdminPage === 'analytics' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'analytics')}>◔ Analytics</button>
-                  <button className={activeAdminPage === 'audit' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'audit')}>◫ Audit activity</button>
+                  <button className={activeAdminPage === 'network' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'network')}>
+                    <Icon name="store" size={15} style={{ marginRight: '6px' }} /> Pharmacy network
+                  </button>
+                  <button className={activeAdminPage === 'verification' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'verification')}>
+                    <Icon name="shieldCheck" size={15} style={{ marginRight: '6px' }} /> Verification queue
+                  </button>
+                  <button className={activeAdminPage === 'analytics' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'analytics')}>
+                    <Icon name="barChart" size={15} style={{ marginRight: '6px' }} /> Analytics
+                  </button>
+                  <button className={activeAdminPage === 'audit' ? 'active' : ''} onClick={() => navigateAdminPage('platform', 'audit')}>
+                    <Icon name="clipboard" size={15} style={{ marginRight: '6px' }} /> Audit activity
+                  </button>
                 </>
               ) : (
                 <>
-                  <button className={activeAdminPage === 'overview' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'overview')}>▦ Overview</button>
-                  <button className={activeAdminPage === 'orders' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'orders')}>▤ Incoming orders</button>
-                  <button className={activeAdminPage === 'inventory' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'inventory')}>▥ Inventory</button>
-                  <button className={activeAdminPage === 'prescriptions' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'prescriptions')}>▧ Prescriptions</button>
-                  <button className={activeAdminPage === 'settings' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'settings')}>⚙ Settings</button>
-                  <button onClick={() => setIsPhysicalStockModalOpen(true)}>＋ Stock check</button>
-                  <button onClick={() => setIsCsvImportModalOpen(true)}>⇧ CSV import</button>
+                  <button className={activeAdminPage === 'orders' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'orders')}>
+                    <Icon name="orders" size={15} style={{ marginRight: '6px' }} /> Incoming orders
+                  </button>
+                  <button className={activeAdminPage === 'inventory' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'inventory')}>
+                    <Icon name="package" size={15} style={{ marginRight: '6px' }} /> Inventory
+                  </button>
+                  <button className={activeAdminPage === 'prescriptions' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'prescriptions')}>
+                    <Icon name="prescription" size={15} style={{ marginRight: '6px' }} /> Prescriptions
+                  </button>
+                  <button className={activeAdminPage === 'settings' ? 'active' : ''} onClick={() => navigateAdminPage('pharmacy', 'settings')}>
+                    <Icon name="settings" size={15} style={{ marginRight: '6px' }} /> Settings
+                  </button>
+                  <button onClick={() => setIsPhysicalStockModalOpen(true)}>
+                    <Icon name="clipboardCheck" size={15} style={{ marginRight: '6px' }} /> Stock check
+                  </button>
+                  <button onClick={() => setIsCsvImportModalOpen(true)}>
+                    <Icon name="upload" size={15} style={{ marginRight: '6px' }} /> CSV import
+                  </button>
                 </>
               )}
             </aside>
@@ -2149,8 +2317,12 @@ function App() {
           <div className="container-page pharmacy-dashboard-content" style={{ paddingTop: '1.5rem' }}>
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-2xl)', padding: '2rem', marginBottom: '1.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1.25rem', boxShadow: 'var(--shadow-sm)' }}>
               <div>
-                <span className="badge badge-verified" style={{ marginBottom: '0.5rem' }}>
-                  {currentUser?.role === 'PLATFORM_OPS' ? '🛡️ Platform Operations Portal' : '🏥 Licensed Dispensary Dashboard'}
+                <span className="badge badge-verified" style={{ marginBottom: '0.5rem', display: 'inline-flex', alignItems: 'center' }}>
+                  {currentUser?.role === 'PLATFORM_OPS' ? (
+                    <><Icon name="shield" size={13} style={{ marginRight: '4px' }} /> Platform Operations Portal</>
+                  ) : (
+                    <><Icon name="hospital" size={13} style={{ marginRight: '4px' }} /> Licensed Dispensary Dashboard</>
+                  )}
                 </span>
                 <h2 style={{ fontSize: '1.75rem', fontWeight: 900 }}>
                   {pharmacyData?.display_name || 'East Legon Pharmacy Ltd'}
@@ -2163,13 +2335,13 @@ function App() {
               {currentUser?.role !== 'PLATFORM_OPS' && (
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <button className="btn btn-secondary btn-sm" onClick={() => setIsPhysicalStockModalOpen(true)}>
-                    📋 Physical Count Check
+                    <Icon name="clipboardCheck" size={13} style={{ marginRight: '4px' }} /> Physical Count Check
                   </button>
                   <button className="btn btn-outline btn-sm" onClick={() => setIsCsvImportModalOpen(true)}>
-                    📁 Batch CSV Stock Upload
+                    <Icon name="folder" size={13} style={{ marginRight: '4px' }} /> Batch CSV Stock Upload
                   </button>
                   <button className="btn btn-primary btn-sm" onClick={() => { setIsPosModalOpen(true); loadIntegrationsData(); }}>
-                    ⚡ POS & PMS Integrations
+                    <Icon name="zap" size={13} style={{ marginRight: '4px' }} /> POS & PMS Integrations
                   </button>
                 </div>
               )}
@@ -2180,19 +2352,19 @@ function App() {
                 <div style={{ display: 'flex', gap: '0.75rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.75rem', marginBottom: '1.75rem', overflowX: 'auto' }}>
                   <button
                     className={`btn btn-sm ${activePharmTab === 'orders' ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => setActivePharmTab('orders')}
+                    onClick={() => { setActivePharmTab('orders'); navigateAdminPage('pharmacy', 'orders'); }}
                   >
                     Incoming Orders ({pharmacyOrders.length})
                   </button>
                   <button
                     className={`btn btn-sm ${activePharmTab === 'inventory' ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => setActivePharmTab('inventory')}
+                    onClick={() => { setActivePharmTab('inventory'); navigateAdminPage('pharmacy', 'inventory'); }}
                   >
                     Dispensary Inventory ({pharmacyInventory.length})
                   </button>
                   <button
                     className={`btn btn-sm ${activePharmTab === 'prescriptions' ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() => setActivePharmTab('prescriptions')}
+                    onClick={() => { setActivePharmTab('prescriptions'); navigateAdminPage('pharmacy', 'prescriptions'); }}
                   >
                     Prescriptions Queue ({pendingPrescriptions.length})
                   </button>
@@ -2205,14 +2377,17 @@ function App() {
                     <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
                       <div style={{ position: 'relative', flex: '1', minWidth: '260px' }}>
                         <input
+                          id="pharmacy-order-search"
                           type="text"
                           className="search-input"
                           style={{ width: '100%', padding: '0.65rem 1rem 0.65rem 2.4rem', fontSize: '0.9rem', borderRadius: 'var(--radius-xl)' }}
-                          placeholder="Search / enter customer Order #, UUID, or phone..."
+                          placeholder="Search / enter customer Order #, UUID, or phone... (Press '/' to focus)"
                           value={pharmacyOrderSearch}
                           onChange={(e) => setPharmacyOrderSearch(e.target.value)}
                         />
-                        <span style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', opacity: 0.6 }}>🔍</span>
+                        <span style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', opacity: 0.6, display: 'inline-flex' }}>
+                          <Icon name="search" size={14} />
+                        </span>
                         {pharmacyOrderSearch && (
                           <button
                             onClick={() => setPharmacyOrderSearch('')}
@@ -2230,14 +2405,14 @@ function App() {
                             style={{ borderRadius: 'var(--radius-md)', padding: '0.35rem 0.75rem', fontSize: '0.82rem' }}
                             onClick={() => setPharmacyOrderViewMode('kanban')}
                           >
-                            📊 Live Kanban
+                            <Icon name="barChart" size={13} style={{ marginRight: '4px' }} /> Live Kanban
                           </button>
                           <button
                             className={`btn btn-sm ${pharmacyOrderViewMode === 'table' ? 'btn-primary' : 'btn-secondary'}`}
                             style={{ borderRadius: 'var(--radius-md)', padding: '0.35rem 0.75rem', fontSize: '0.82rem' }}
                             onClick={() => setPharmacyOrderViewMode('table')}
                           >
-                            📋 Table List
+                            <Icon name="orders" size={13} style={{ marginRight: '4px' }} /> Table List
                           </button>
                         </div>
 
@@ -2267,9 +2442,16 @@ function App() {
                             ord.customer_phone?.toLowerCase().includes(q)
                           );
                         })}
+                        inventory={pharmacyInventory}
                         onAccept={handleAcceptOrder}
                         onReject={handleRejectOrder}
                         onUpdateStatus={handleUpdateOrderStatus}
+                        onReconcilePayment={handleReconcileCounterPayment}
+                        onReviewPrescription={(order) => {
+                          const rx = pendingPrescriptions.find(p => p.id === order.prescription_id) || { id: order.prescription_id, order_id: order.id, customer_name: order.customer_name };
+                          setSelectedPrescriptionForReview(rx);
+                        }}
+                        onPrintPickSlip={(order) => setActivePickSlipOrder(order)}
                       />
                     ) : (
                       <>
@@ -2320,8 +2502,12 @@ function App() {
                                     </div>
                                   </td>
                                   <td style={{ padding: '1rem 1.25rem' }}>
-                                    <div style={{ fontWeight: 600 }}>
-                                      {ord.fulfillment_type === 'PICKUP' ? '🏥 Counter Pickup' : '🚚 Courier Delivery'}
+                                    <div style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                      {ord.fulfillment_type === 'PICKUP' ? (
+                                        <><Icon name="hospital" size={13} /> Counter Pickup</>
+                                      ) : (
+                                        <><Icon name="truck" size={13} /> Courier Delivery</>
+                                      )}
                                     </div>
                                     {ord.delivery_address && (
                                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -2335,31 +2521,73 @@ function App() {
                                   <td style={{ padding: '1rem 1.25rem' }}>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
                                       <span className={`badge ${['ACCEPTED', 'COMPLETED', 'READY'].includes(ord.status) ? 'badge-verified' : 'badge-likely'}`}>
-                                        {ord.status === 'ACCEPTED' ? '🔒 RESERVED' : ord.status}
+                                        {ord.status === 'ACCEPTED' ? (
+                                          <><Icon name="lock" size={11} style={{ marginRight: '3px' }} /> RESERVED</>
+                                        ) : ord.status}
                                       </span>
                                       {ord.payment_status === 'SUCCESS' ? (
-                                        <span className="badge badge-verified" style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                                          💳 PAID ONLINE
+                                        <span className="badge badge-verified" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center' }}>
+                                          <Icon name="creditCard" size={11} style={{ marginRight: '3px' }} /> PAID ONLINE
                                         </span>
                                       ) : ord.payment_status === 'REFUNDED' ? (
-                                        <span className="badge badge-verified" style={{ fontSize: '0.72rem', background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                                          🔄 REFUNDED
+                                        <span className="badge" style={{ fontSize: '0.72rem', background: 'var(--info-bg)', color: 'var(--info-text)', border: '1px solid var(--info-border)', display: 'inline-flex', alignItems: 'center' }}>
+                                          <Icon name="refresh" size={11} style={{ marginRight: '3px' }} /> REFUNDED
                                         </span>
                                       ) : (
-                                        <span className="badge badge-uncertain" style={{ fontSize: '0.72rem' }}>
-                                          💵 PAY AT COUNTER
+                                        <span className="badge badge-uncertain" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center' }}>
+                                          <Icon name="banknote" size={11} style={{ marginRight: '3px' }} /> PAY AT COUNTER
                                         </span>
                                       )}
                                     </div>
                                   </td>
                                   <td style={{ padding: '1rem 1.25rem' }}>
+                                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.4rem' }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm"
+                                        style={{ fontSize: '0.74rem', padding: '0.2rem 0.5rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                        onClick={() => setActivePickSlipOrder(ord)}
+                                        title="Print Pick Slip / Handover Receipt"
+                                      >
+                                        <Icon name="printer" size={11} /> Slip
+                                      </button>
+
+                                      {ord.payment_status !== 'SUCCESS' && !['CANCELLED', 'REJECTED', 'EXPIRED'].includes(ord.status) && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-sm"
+                                          style={{ fontSize: '0.74rem', padding: '0.2rem 0.5rem', background: 'var(--primary-light)', color: 'var(--primary)', border: '1px solid var(--primary-subtle)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                          onClick={() => handleReconcileCounterPayment(ord.id)}
+                                          title="Collect & Reconcile cash at counter"
+                                        >
+                                          <Icon name="banknote" size={11} /> Collect Cash
+                                        </button>
+                                      )}
+
+                                      {ord.requires_prescription && (
+                                        <button
+                                          type="button"
+                                          className={`badge ${ord.prescription_status === 'APPROVED' ? 'badge-verified' : 'badge-out'}`}
+                                          style={{ border: 'none', cursor: 'pointer', fontSize: '0.68rem', display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '2px 6px' }}
+                                          onClick={() => {
+                                            const rx = pendingPrescriptions.find(p => p.id === ord.prescription_id) || { id: ord.prescription_id, order_id: ord.id, customer_name: ord.customer_name };
+                                            setSelectedPrescriptionForReview(rx);
+                                          }}
+                                          title="Review Prescription in Workspace"
+                                        >
+                                          <Icon name={ord.prescription_status === 'APPROVED' ? 'shieldCheck' : 'shieldAlert'} size={11} />
+                                          {ord.prescription_status === 'APPROVED' ? 'Rx OK' : 'Rx Gate'}
+                                        </button>
+                                      )}
+                                    </div>
+
                                     {ord.status === 'PENDING' && (
-                                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                                         <button className="btn btn-primary btn-sm" onClick={() => handleAcceptOrder(ord.id)}>
-                                          ✓ Accept & Reserve
+                                          <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Accept & Reserve
                                         </button>
                                         <button className="btn btn-secondary btn-sm" onClick={() => handleRejectOrder(ord.id)}>
-                                          ✕ Reject
+                                          <Icon name="x" size={12} style={{ marginRight: '3px' }} /> Reject
                                         </button>
                                       </div>
                                     )}
@@ -2371,14 +2599,14 @@ function App() {
                                           onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                           title="Customer is at counter. Dispense medicines and finalize order (deducts stock)"
                                         >
-                                          ✓ Dispense & Confirm Pickup
+                                          <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Dispense & Confirm Pickup
                                         </button>
                                         <button
                                           className="btn btn-outline btn-sm"
                                           onClick={() => handleUpdateOrderStatus(ord.id, 'READY')}
                                           title="Package prepared and kept ready on dispensary shelf"
                                         >
-                                          📦 Mark Ready
+                                          <Icon name="package" size={12} style={{ marginRight: '3px' }} /> Mark Ready
                                         </button>
                                       </div>
                                     )}
@@ -2390,13 +2618,13 @@ function App() {
                                           onClick={() => handleUpdateOrderStatus(ord.id, 'OUT_FOR_DELIVERY')}
                                           title="Hand package to courier for delivery"
                                         >
-                                          🚚 Dispatch Courier
+                                          <Icon name="truck" size={12} style={{ marginRight: '3px' }} /> Dispatch Courier
                                         </button>
                                         <button
                                           className="btn btn-outline btn-sm"
                                           onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                         >
-                                          ✓ Mark Delivered
+                                          <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Mark Delivered
                                         </button>
                                       </div>
                                     )}
@@ -2407,7 +2635,7 @@ function App() {
                                         onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                         title="Customer is at counter to collect ready package"
                                       >
-                                        ✓ Confirm Counter Pickup
+                                        <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Confirm Counter Pickup
                                       </button>
                                     )}
 
@@ -2416,13 +2644,13 @@ function App() {
                                         className="btn btn-primary btn-sm"
                                         onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                       >
-                                        ✓ Confirm Delivery Received
+                                        <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Confirm Delivery Received
                                       </button>
                                     )}
 
                                     {ord.status === 'COMPLETED' && (
-                                      <span style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 800 }}>
-                                        ✓ Dispensed & Fulfilled
+                                      <span style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                        <Icon name="checkCircle" size={13} /> Dispensed & Fulfilled
                                       </span>
                                     )}
 
@@ -2476,41 +2704,72 @@ function App() {
                               </div>
 
                               <div className="dispensary-order-card-badges">
-                                <span className="badge badge-secondary" style={{ fontSize: '0.74rem' }}>
-                                  {ord.fulfillment_type === 'PICKUP' ? '🏥 Pickup' : '🚚 Delivery'}
+                                <span className="badge badge-secondary" style={{ fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                  {ord.fulfillment_type === 'PICKUP' ? (
+                                    <><Icon name="hospital" size={12} /> Pickup</>
+                                  ) : (
+                                    <><Icon name="truck" size={12} /> Delivery</>
+                                  )}
                                 </span>
                                 <span className={`badge ${['ACCEPTED', 'COMPLETED', 'READY'].includes(ord.status) ? 'badge-verified' : 'badge-likely'}`} style={{ fontSize: '0.74rem' }}>
-                                  {ord.status === 'ACCEPTED' ? '🔒 RESERVED' : ord.status}
+                                  {ord.status === 'ACCEPTED' ? (
+                                    <><Icon name="lock" size={11} style={{ marginRight: '3px' }} /> RESERVED</>
+                                  ) : ord.status}
                                 </span>
                                 {ord.payment_status === 'SUCCESS' ? (
-                                  <span className="badge badge-verified" style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                                    💳 PAID ONLINE
+                                  <span className="badge badge-verified" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center' }}>
+                                    <Icon name="creditCard" size={11} style={{ marginRight: '3px' }} /> PAID ONLINE
                                   </span>
                                 ) : ord.payment_status === 'REFUNDED' ? (
-                                  <span className="badge badge-verified" style={{ fontSize: '0.72rem', background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                                    🔄 REFUNDED
+                                  <span className="badge" style={{ fontSize: '0.72rem', background: 'var(--info-bg)', color: 'var(--info-text)', border: '1px solid var(--info-border)', display: 'inline-flex', alignItems: 'center' }}>
+                                    <Icon name="refresh" size={11} style={{ marginRight: '3px' }} /> REFUNDED
                                   </span>
                                 ) : (
-                                  <span className="badge badge-uncertain" style={{ fontSize: '0.72rem' }}>
-                                    💵 PAY AT COUNTER
+                                  <span className="badge badge-uncertain" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center' }}>
+                                    <Icon name="banknote" size={11} style={{ marginRight: '3px' }} /> PAY AT COUNTER
                                   </span>
                                 )}
                               </div>
 
                               {ord.delivery_address && (
                                 <div className="dispensary-order-card-details">
-                                  <div>📍 <strong>Delivery:</strong> {ord.delivery_address}</div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <Icon name="pin" size={12} />
+                                    <span><strong>Delivery:</strong> {ord.delivery_address}</span>
+                                  </div>
                                 </div>
                               )}
 
                               <div className="dispensary-order-card-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  style={{ fontSize: '0.74rem', padding: '0.2rem 0.5rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                  onClick={() => setActivePickSlipOrder(ord)}
+                                  title="Print Pick Slip / Handover Receipt"
+                                >
+                                  <Icon name="printer" size={11} /> Slip
+                                </button>
+
+                                {ord.payment_status !== 'SUCCESS' && !['CANCELLED', 'REJECTED', 'EXPIRED'].includes(ord.status) && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    style={{ fontSize: '0.74rem', padding: '0.2rem 0.5rem', background: 'var(--primary-light)', color: 'var(--primary)', border: '1px solid var(--primary-subtle)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                    onClick={() => handleReconcileCounterPayment(ord.id)}
+                                    title="Collect & Reconcile cash at counter"
+                                  >
+                                    <Icon name="banknote" size={11} /> Collect Cash
+                                  </button>
+                                )}
+
                                 {ord.status === 'PENDING' && (
                                   <>
                                     <button type="button" className="btn btn-primary btn-sm" onClick={() => handleAcceptOrder(ord.id)}>
-                                      ✓ Accept & Reserve
+                                      <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Accept & Reserve
                                     </button>
                                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleRejectOrder(ord.id)}>
-                                      ✕ Reject
+                                      <Icon name="x" size={12} style={{ marginRight: '3px' }} /> Reject
                                     </button>
                                   </>
                                 )}
@@ -2523,7 +2782,7 @@ function App() {
                                       onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                       title="Customer is at counter. Dispense medicines and finalize order (deducts stock)"
                                     >
-                                      ✓ Dispense & Confirm Pickup
+                                      <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Dispense & Confirm Pickup
                                     </button>
                                     <button
                                       type="button"
@@ -2531,7 +2790,7 @@ function App() {
                                       onClick={() => handleUpdateOrderStatus(ord.id, 'READY')}
                                       title="Package prepared and kept ready on dispensary shelf"
                                     >
-                                      📦 Mark Ready
+                                      <Icon name="package" size={12} style={{ marginRight: '3px' }} /> Mark Ready
                                     </button>
                                   </>
                                 )}
@@ -2544,14 +2803,14 @@ function App() {
                                       onClick={() => handleUpdateOrderStatus(ord.id, 'OUT_FOR_DELIVERY')}
                                       title="Hand package to courier for delivery"
                                     >
-                                      🚚 Dispatch Courier
+                                      <Icon name="truck" size={12} style={{ marginRight: '3px' }} /> Dispatch Courier
                                     </button>
                                     <button
                                       type="button"
                                       className="btn btn-outline btn-sm"
                                       onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                     >
-                                      ✓ Mark Delivered
+                                      <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Mark Delivered
                                     </button>
                                   </>
                                 )}
@@ -2563,7 +2822,7 @@ function App() {
                                     onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                     title="Customer is at counter to collect ready package"
                                   >
-                                    ✓ Confirm Counter Pickup
+                                    <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Confirm Counter Pickup
                                   </button>
                                 )}
 
@@ -2573,13 +2832,13 @@ function App() {
                                     className="btn btn-primary btn-sm"
                                     onClick={() => handleUpdateOrderStatus(ord.id, 'COMPLETED')}
                                   >
-                                    ✓ Confirm Delivery Received
+                                    <Icon name="check" size={12} style={{ marginRight: '3px' }} /> Confirm Delivery Received
                                   </button>
                                 )}
 
                                 {ord.status === 'COMPLETED' && (
-                                  <span style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 800, padding: '0.4rem 0' }}>
-                                    ✓ Dispensed & Fulfilled
+                                  <span style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 800, padding: '0.4rem 0', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                    <Icon name="checkCircle" size={13} /> Dispensed & Fulfilled
                                   </span>
                                 )}
 
@@ -2617,7 +2876,9 @@ function App() {
                   <div>
                     {pendingPrescriptions.length === 0 ? (
                       <div className="empty-state">
-                        <div className="empty-state-icon">📄</div>
+                        <div className="empty-state-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Icon name="prescription" size={38} />
+                        </div>
                         <h3>No Pending Prescriptions</h3>
                         <p>When customers attach doctor's prescriptions to their orders, they will appear here for pharmacist review.</p>
                       </div>
@@ -2637,15 +2898,38 @@ function App() {
                             <button
                               className="btn btn-primary btn-sm"
                               onClick={() => setSelectedPrescriptionForReview(prescription)}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                             >
-                              🔬 Review Workspace
+                              <Icon name="microscope" size={13} /> Review Workspace
                             </button>
-                            <button className="btn btn-outline btn-sm" onClick={() => viewPrescriptionFile(prescription.id)}>
-                              👁️ View File
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => viewPrescriptionFile(prescription.id)}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                            >
+                              <Icon name="eye" size={13} /> View File
                             </button>
-                            <button className="btn btn-secondary btn-sm" onClick={() => reviewPrescription(prescription.id, 'APPROVED')}>✓ Quick Approve</button>
-                            <button className="btn btn-outline btn-sm" onClick={() => reviewPrescription(prescription.id, 'CLARIFICATION_REQUIRED')}>❓ Clarify</button>
-                            <button className="btn btn-outline btn-sm" onClick={() => reviewPrescription(prescription.id, 'REJECTED')}>✕ Reject</button>
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => reviewPrescription(prescription.id, 'APPROVED')}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                            >
+                              <Icon name="check" size={13} /> Quick Approve
+                            </button>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => reviewPrescription(prescription.id, 'CLARIFICATION_REQUIRED')}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                            >
+                              <Icon name="helpCircle" size={13} /> Clarify
+                            </button>
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => reviewPrescription(prescription.id, 'REJECTED')}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                            >
+                              <Icon name="x" size={13} /> Reject
+                            </button>
                           </div>
                         </article>
                       ))
@@ -2666,7 +2950,7 @@ function App() {
           <div>
             <div className="brand-wrapper" style={{ marginBottom: '0.85rem' }}>
               <div className="brand-logo-badge"><Icon name="pill" size={20} /></div>
-              <span>GH PharmaLink</span>
+              <span><span className="brand-prefix">GH </span>PharmaLink</span>
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6, maxWidth: '320px' }}>
               Search medicine availability at participating pharmacies in Ghana, then choose pickup or delivery where offered.
@@ -2740,7 +3024,7 @@ function App() {
             className={`mobile-nav-item ${activePage === 'home' ? 'active' : ''}`}
             onClick={() => navigateTo('home')}
           >
-            <span className="mobile-nav-icon">🏠</span>
+            <Icon name="home" className="mobile-nav-icon" size={24} />
             <span className="mobile-nav-label">Home</span>
           </button>
           <button
@@ -2748,7 +3032,7 @@ function App() {
             className={`mobile-nav-item ${activePage === 'medicines' ? 'active' : ''}`}
             onClick={() => { handleClearPharmacyFilter(); setSearchQuery(''); navigateTo('medicines'); performSearch(''); }}
           >
-            <span className="mobile-nav-icon">💊</span>
+            <Icon name="pill" className="mobile-nav-icon" size={24} />
             <span className="mobile-nav-label">Medicines</span>
           </button>
           <button
@@ -2756,7 +3040,7 @@ function App() {
             className={`mobile-nav-item ${activePage === 'prescriptions' ? 'active' : ''}`}
             onClick={() => navigateTo('prescriptions')}
           >
-            <span className="mobile-nav-icon">📄</span>
+            <Icon name="prescription" className="mobile-nav-icon" size={24} />
             <span className="mobile-nav-label">Rx Upload</span>
           </button>
           <button
@@ -2764,7 +3048,7 @@ function App() {
             className={`mobile-nav-item ${activePage === 'pharmacies' ? 'active' : ''}`}
             onClick={() => navigateTo('pharmacies')}
           >
-            <span className="mobile-nav-icon">🏥</span>
+            <Icon name="building" className="mobile-nav-icon" size={24} />
             <span className="mobile-nav-label">Pharmacies</span>
           </button>
           <button
@@ -2772,7 +3056,7 @@ function App() {
             className={`mobile-nav-item ${activePage === 'howItWorks' ? 'active' : ''}`}
             onClick={() => navigateTo('howItWorks')}
           >
-            <span className="mobile-nav-icon">✨</span>
+            <Icon name="info" className="mobile-nav-icon" size={24} />
             <span className="mobile-nav-label">How it works</span>
           </button>
         </nav>
@@ -2781,18 +3065,28 @@ function App() {
       {/* GHANA LOCATION SELECTOR MODAL */}
       {isLocationModalOpen && (
         <div className="modal-overlay" onClick={() => setIsLocationModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="location-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>📍 Select Location in Ghana</h3>
-              <button className="modal-close" onClick={() => setIsLocationModalOpen(false)}>&times;</button>
+              <h3 id="location-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name="pin" size={18} />
+                <span>Select Location in Ghana</span>
+              </h3>
+              <button className="modal-close" onClick={() => setIsLocationModalOpen(false)} aria-label="Close location selector">&times;</button>
             </div>
             <div className="modal-body">
               <button
                 className="btn btn-primary"
-                style={{ width: '100%', marginBottom: '1.25rem', padding: '0.85rem' }}
+                style={{ width: '100%', marginBottom: '1.25rem', padding: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                 onClick={requestGeoLocation}
               >
-                🎯 Detect Live GPS Location
+                <Icon name="pin" size={15} />
+                <span>Detect Live GPS Location</span>
               </button>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1.25rem' }}>
@@ -2819,7 +3113,10 @@ function App() {
                         showToast(`Location set to ${city.name}`, 'success');
                       }}
                     >
-                      <span>📍 <strong>{city.name}</strong></span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Icon name="pin" size={12} />
+                        <strong>{city.name}</strong>
+                      </span>
                       <span style={{ fontSize: '0.75rem', opacity: 0.7 }}>{city.region}</span>
                     </button>
                   ))}
@@ -2833,15 +3130,26 @@ function App() {
       {/* CART DRAWER / MODAL */}
       {isCartOpen && (
         <div className="modal-overlay" onClick={() => setIsCartOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>🛍️ Your Order Cart</h3>
-              <button className="modal-close" onClick={() => setIsCartOpen(false)}>&times;</button>
+              <h3 id="cart-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name="shoppingBag" size={18} />
+                <span>Your Order Cart</span>
+              </h3>
+              <button className="modal-close" onClick={() => setIsCartOpen(false)} aria-label="Close order cart">&times;</button>
             </div>
             <div className="modal-body">
               {cart.items.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '2.5rem 1rem' }}>
-                  <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>🛍️</div>
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.75rem', color: 'var(--text-muted)' }}>
+                    <Icon name="shoppingBag" size={48} />
+                  </div>
                   <h4 style={{ fontWeight: 800, fontSize: '1.15rem' }}>Your cart is empty</h4>
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
                     Browse verified medicines from partner pharmacies near you.
@@ -2877,11 +3185,11 @@ function App() {
                       value={cart.fulfillmentType}
                       onChange={(e) => setCart({ ...cart, fulfillmentType: e.target.value })}
                     >
-                      <option value="PICKUP">🏥 Pharmacy Counter Pickup (Free)</option>
+                      <option value="PICKUP">Pharmacy Counter Pickup (Free)</option>
                       <option value="DELIVERY" disabled={!cartFulfillmentOptions.delivery}>
                         {cartFulfillmentOptions.delivery
-                          ? `🚚 Doorstep Delivery (+GHS ${(Number(cartFulfillmentOptions.delivery_base_fee_minor || 0) / 100).toFixed(2)})`
-                          : '🚚 Delivery unavailable for this pharmacy'}
+                          ? `Doorstep Delivery (+GHS ${(Number(cartFulfillmentOptions.delivery_base_fee_minor || 0) / 100).toFixed(2)})`
+                          : 'Delivery unavailable for this pharmacy'}
                       </option>
                     </select>
                   </div>
@@ -2901,8 +3209,9 @@ function App() {
 
                   {prescriptionItems.length > 0 && (
                     <div className="form-group" style={{ background: 'var(--card-alt)', padding: '1rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
-                      <label className="form-label" style={{ color: 'var(--badge-rx-text)' }}>
-                        📋 Doctor's Prescription Required
+                      <label className="form-label" style={{ color: 'var(--badge-rx-text)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Icon name="clipboard" size={14} />
+                        <span>Doctor's Prescription Required</span>
                       </label>
                       <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
                         Required for: <strong>{prescriptionItems.map((item) => item.medicine.generic_name).join(', ')}</strong>
@@ -2915,8 +3224,9 @@ function App() {
                         required
                       />
                       {prescriptionFile && (
-                        <div style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 700, marginTop: '0.4rem' }}>
-                          ✓ File selected: {prescriptionFile.name}
+                        <div style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 700, marginTop: '0.4rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <Icon name="check" size={12} />
+                          <span>File selected: {prescriptionFile.name}</span>
                         </div>
                       )}
                     </div>
@@ -2935,25 +3245,31 @@ function App() {
                         padding: '0.95rem',
                         fontSize: '1rem',
                         fontWeight: 800,
-                        background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-                        boxShadow: '0 4px 14px rgba(5, 150, 105, 0.35)',
-                        border: 'none',
+                        boxShadow: 'var(--shadow-sm)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px'
                       }}
                       onClick={() => handleCheckout(true)}
                     >
-                      💳 Pay Now with Mobile Money / Card (GHS {cartTotal.toFixed(2)})
+                      <Icon name="creditCard" size={16} />
+                      <span>Pay Now with Mobile Money / Card (GHS {cartTotal.toFixed(2)})</span>
                     </button>
 
                     <button
                       className="btn btn-outline"
-                      style={{ width: '100%', padding: '0.75rem', fontSize: '0.88rem' }}
+                      style={{ width: '100%', padding: '0.75rem', fontSize: '0.88rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                       onClick={() => handleCheckout(false)}
                     >
-                      🏥 Submit Order (Pay on Pickup / Delivery)
+                      <Icon name="hospital" size={14} />
+                      <span>Submit Order (Pay on Pickup / Delivery)</span>
                     </button>
 
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                      <span>🔒 Secured by Paystack</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        <Icon name="lock" size={11} /> Secured by Paystack
+                      </span>
                       <span>•</span>
                       <span>MTN MoMo · Telecel · AT · Cards</span>
                     </div>
@@ -2968,7 +3284,14 @@ function App() {
       {/* PHARMACY CONFLICT MODAL */}
       {pharmacyConflictItem && (
         <div className="modal-overlay" onClick={() => setPharmacyConflictItem(null)}>
-          <div className="modal-card" style={{ maxWidth: '520px' }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pharmacy-conflict-modal-title"
+            style={{ maxWidth: '520px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div style={{
@@ -2981,17 +3304,16 @@ function App() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '1.25rem',
                   flexShrink: 0,
                 }}>
-                  ⚠️
+                  <Icon name="alertTriangle" size={20} />
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, lineHeight: 1.2 }}>Different Pharmacy Selected</h3>
+                  <h3 id="pharmacy-conflict-modal-title" style={{ fontSize: '1.2rem', fontWeight: 800, margin: 0, lineHeight: 1.2 }}>Different Pharmacy Selected</h3>
                   <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>Single pharmacy per order requirement</p>
                 </div>
               </div>
-              <button className="modal-close" onClick={() => setPharmacyConflictItem(null)}>&times;</button>
+              <button className="modal-close" onClick={() => setPharmacyConflictItem(null)} aria-label="Close pharmacy conflict warning">&times;</button>
             </div>
             <div className="modal-body" style={{ paddingTop: '0.75rem' }}>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.5, marginBottom: '1.25rem' }}>
@@ -3011,20 +3333,24 @@ function App() {
               }}>
                 <div style={{ background: 'var(--surface)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                   <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Current Cart</div>
-                  <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)', marginTop: '0.2rem' }}>
-                    🏥 {cart.pharmacyName}
+                  <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Icon name="hospital" size={14} />
+                    <span>{cart.pharmacyName}</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
                     {cart.items.reduce((s, i) => s + i.quantity, 0)} {cart.items.reduce((s, i) => s + i.quantity, 0) === 1 ? 'item' : 'items'}
                   </div>
                 </div>
 
-                <div style={{ fontSize: '1.25rem', color: 'var(--text-muted)', fontWeight: 900 }}>➔</div>
+                <div style={{ display: 'flex', alignItems: 'center', color: 'var(--text-muted)' }}>
+                  <Icon name="chevronRight" size={18} />
+                </div>
 
                 <div style={{ background: 'var(--primary-light)', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(5, 150, 105, 0.25)' }}>
                   <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>New Pharmacy</div>
-                  <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)', marginTop: '0.2rem' }}>
-                    🏥 {pharmacyConflictItem.pharmacy.display_name}
+                  <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Icon name="hospital" size={14} />
+                    <span>{pharmacyConflictItem.pharmacy.display_name}</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 600, marginTop: '0.2rem' }}>
                     + {pharmacyConflictItem.medicine.generic_name}
@@ -3070,17 +3396,24 @@ function App() {
       {/* PRESCRIPTION EXPLAINER MODAL */}
       {isRxModalOpen && (
         <div className="modal-overlay" onClick={() => setIsRxModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rx-explainer-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Prescription Upload Workflow</h3>
-              <button className="modal-close" onClick={() => setIsRxModalOpen(false)}>&times;</button>
+              <h3 id="rx-explainer-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Prescription Upload Workflow</h3>
+              <button className="modal-close" onClick={() => setIsRxModalOpen(false)} aria-label="Close prescription workflow dialog">&times;</button>
             </div>
             <div className="modal-body">
               <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6 }}>
                 For prescription medications in Ghana, simply search for your medicine, add it to your order, and attach your doctor's prescription (PDF, JPG, or PNG) during checkout.
               </p>
-              <div style={{ marginTop: '1rem', padding: '0.85rem', background: 'var(--secondary)', borderRadius: 'var(--radius-md)', fontSize: '0.85rem' }}>
-                🔒 <strong>Privacy Guaranteed:</strong> Your medical files are reviewed exclusively by registered pharmacists at the assigned dispensary.
+              <div style={{ marginTop: '1rem', padding: '0.85rem', background: 'var(--secondary)', borderRadius: 'var(--radius-md)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <Icon name="lock" size={13} />
+                <span><strong>Privacy Guaranteed:</strong> Your medical files are reviewed exclusively by registered pharmacists at the assigned dispensary.</span>
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.25rem' }}>
                 <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => { setIsRxModalOpen(false); navigateTo('medicines'); }}>
@@ -3095,10 +3428,16 @@ function App() {
       {/* SIGN IN MODAL */}
       {isLoginOpen && (
         <div className="modal-overlay" onClick={() => setIsLoginOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="login-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Sign In to PharmaLink</h3>
-              <button className="modal-close" onClick={() => setIsLoginOpen(false)}>&times;</button>
+              <h3 id="login-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Sign In to PharmaLink</h3>
+              <button className="modal-close" onClick={() => setIsLoginOpen(false)} aria-label="Close sign in dialog">&times;</button>
             </div>
             <div className="modal-body">
               {authError && (
@@ -3154,30 +3493,39 @@ function App() {
       {/* CREATE ACCOUNT MODAL */}
       {isRegisterOpen && (
         <div className="modal-overlay" onClick={() => setIsRegisterOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="register-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>
-                {registerRole === 'CUSTOMER' ? '✨ Create Patient Account' : '🏥 Onboard Pharmacy Account'}
+              <h3 id="register-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name={registerRole === 'CUSTOMER' ? 'user' : 'hospital'} size={18} />
+                <span>{registerRole === 'CUSTOMER' ? 'Create Patient Account' : 'Onboard Pharmacy Account'}</span>
               </h3>
-              <button className="modal-close" onClick={() => setIsRegisterOpen(false)}>&times;</button>
+              <button className="modal-close" onClick={() => setIsRegisterOpen(false)} aria-label="Close create account dialog">&times;</button>
             </div>
             <div className="modal-body">
               <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem' }}>
                 <button
                   type="button"
                   className={`btn btn-sm ${registerRole === 'CUSTOMER' ? 'btn-primary' : 'btn-outline'}`}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                   onClick={() => setRegisterRole('CUSTOMER')}
                 >
-                  👤 Patient Account
+                  <Icon name="user" size={13} />
+                  <span>Patient Account</span>
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${registerRole === 'PHARMACY_ADMIN' ? 'btn-primary' : 'btn-outline'}`}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
                   onClick={() => setRegisterRole('PHARMACY_ADMIN')}
                 >
-                  🏥 Pharmacy Owner
+                  <Icon name="hospital" size={13} />
+                  <span>Pharmacy Owner</span>
                 </button>
               </div>
 
@@ -3282,8 +3630,9 @@ function App() {
                   </div>
                 )}
 
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.75rem' }}>
-                  ✓ Create Account & Sign In
+                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                  <Icon name="check" size={13} />
+                  <span>Create Account & Sign In</span>
                 </button>
               </form>
             </div>
@@ -3294,10 +3643,19 @@ function App() {
       {/* PHYSICAL STOCK CONFIRMATION MODAL */}
       {isPhysicalStockModalOpen && (
         <div className="modal-overlay" onClick={() => setIsPhysicalStockModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="physical-stock-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>📋 Physical Shelf Count Check</h3>
-              <button className="modal-close" onClick={() => setIsPhysicalStockModalOpen(false)}>&times;</button>
+              <h3 id="physical-stock-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name="clipboardCheck" size={18} />
+                <span>Physical Shelf Count Check</span>
+              </h3>
+              <button className="modal-close" onClick={() => setIsPhysicalStockModalOpen(false)} aria-label="Close physical shelf count dialog">&times;</button>
             </div>
             <div className="modal-body">
               <form onSubmit={handleConfirmPhysicalStock}>
@@ -3344,8 +3702,9 @@ function App() {
                   </div>
                 </div>
 
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.5rem' }}>
-                  ✓ Confirm & Publish Stock
+                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                  <Icon name="check" size={13} />
+                  <span>Confirm & Publish Stock</span>
                 </button>
               </form>
             </div>
@@ -3356,10 +3715,19 @@ function App() {
       {/* CSV INVENTORY UPLOAD MODAL */}
       {isCsvImportModalOpen && (
         <div className="modal-overlay" onClick={() => setIsCsvImportModalOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="csv-import-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>📁 Upload CSV Inventory File</h3>
-              <button className="modal-close" onClick={() => setIsCsvImportModalOpen(false)}>&times;</button>
+              <h3 id="csv-import-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name="folder" size={18} />
+                <span>Upload CSV Inventory File</span>
+              </h3>
+              <button className="modal-close" onClick={() => setIsCsvImportModalOpen(false)} aria-label="Close CSV inventory dialog">&times;</button>
             </div>
             <div className="modal-body">
               <div style={{ background: 'var(--card-alt)', padding: '0.9rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', marginBottom: '1.25rem' }}>
@@ -3369,9 +3737,10 @@ function App() {
                     href="/sample_inventory_template.csv"
                     download="gh_pharmalink_inventory_template.csv"
                     className="btn btn-outline btn-sm"
-                    style={{ textDecoration: 'none', fontSize: '0.78rem', padding: '0.3rem 0.65rem' }}
+                    style={{ textDecoration: 'none', fontSize: '0.78rem', padding: '0.3rem 0.65rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                   >
-                    ⬇️ Download Sample CSV Template
+                    <Icon name="fileText" size={13} />
+                    <span>Download Sample CSV Template</span>
                   </a>
                 </div>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
@@ -3389,8 +3758,9 @@ function App() {
                     onChange={handleCsvFileUpload}
                   />
                   {uploadedFileName && (
-                    <div style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 700, marginTop: '4px' }}>
-                      ✓ Selected file: {uploadedFileName}
+                    <div style={{ fontSize: '0.82rem', color: 'var(--primary)', fontWeight: 700, marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Icon name="check" size={12} />
+                      <span>Selected file: {uploadedFileName}</span>
                     </div>
                   )}
                 </div>
@@ -3418,22 +3788,34 @@ function App() {
       {/* POS & PMS INTEGRATIONS MODAL */}
       {isPosModalOpen && (
         <div className="modal-overlay" onClick={() => setIsPosModalOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: '680px' }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pos-modal-title"
+            style={{ maxWidth: '680px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <span style={{ fontSize: '1.4rem' }}>⚡</span>
+                <div style={{ display: 'flex', alignItems: 'center', color: 'var(--primary)' }}>
+                  <Icon name="zap" size={24} />
+                </div>
                 <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>PMS & POS Webhook Integrations</h3>
+                  <h3 id="pos-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>PMS & POS Webhook Integrations</h3>
                   <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>Real-time inventory syncing for Ghana pharmacy software</p>
                 </div>
               </div>
-              <button className="modal-close" onClick={() => setIsPosModalOpen(false)}>&times;</button>
+              <button className="modal-close" onClick={() => setIsPosModalOpen(false)} aria-label="Close POS webhook integrations dialog">&times;</button>
             </div>
             <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
               {/* Webhook Endpoint Box */}
               <div style={{ background: 'var(--card-alt)', padding: '1.15rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <strong style={{ fontSize: '0.9rem', color: 'var(--primary)' }}>📡 Your Live Ingestion Webhook URL:</strong>
+                  <strong style={{ fontSize: '0.9rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Icon name="zap" size={14} />
+                    <span>Your Live Ingestion Webhook URL:</span>
+                  </strong>
                   <span className="badge badge-verified">Ready for Webhooks</span>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -3452,7 +3834,7 @@ function App() {
                       showToast('Webhook URL copied to clipboard!', 'success');
                     }}
                   >
-                    📋 Copy
+                    <Icon name="clipboard" size={13} style={{ marginRight: '4px' }} /> Copy
                   </button>
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
@@ -3491,17 +3873,17 @@ function App() {
                           </div>
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
                             Last sync: {conn.last_sync_at ? new Date(conn.last_sync_at).toLocaleString() : 'Never'}
-                            {conn.last_error && <span style={{ color: 'var(--destructive)', marginLeft: '0.5rem' }}>⚠️ {conn.last_error}</span>}
+                            {conn.last_error && <span style={{ color: 'var(--destructive)', marginLeft: '0.5rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Icon name="alertTriangle" size={12} /> {conn.last_error}</span>}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
                             disabled={isSyncingPos}
                             onClick={() => handleTriggerConnectionSync(conn.id)}
                           >
-                            {isSyncingPos ? 'Syncing...' : '🔄 Sync Now'}
+                            <Icon name="refresh" size={12} style={{ marginRight: '4px' }} /> {isSyncingPos ? 'Syncing...' : 'Sync Now'}
                           </button>
                           <button
                             type="button"
@@ -3509,7 +3891,7 @@ function App() {
                             style={{ color: 'var(--destructive)' }}
                             onClick={() => handleDeleteConnection(conn.id)}
                           >
-                            ✕
+                            <Icon name="x" size={12} />
                           </button>
                         </div>
                       </div>
@@ -3547,8 +3929,9 @@ function App() {
                       />
                     </div>
                   </div>
-                  <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.65rem' }}>
-                    ✓ Register & Generate Webhook Secret
+                  <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.65rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                    <Icon name="check" size={13} />
+                    <span>Register & Generate Webhook Secret</span>
                   </button>
                 </form>
               </div>
@@ -3595,14 +3978,22 @@ function App() {
       {/* PHARMACY IN-APP REJECT ORDER MODAL */}
       {rejectModalOrder && (
         <div className="modal-overlay" onClick={() => !isSubmittingReject && setRejectModalOrder(null)}>
-          <div className="modal-card" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-order-modal-title"
+            style={{ maxWidth: '480px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>
+              <h3 id="reject-order-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>
                 Reject Order #{rejectModalOrder.order_number || rejectModalOrder.id.substring(0, 8)}
               </h3>
               <button
                 className="modal-close"
                 onClick={() => !isSubmittingReject && setRejectModalOrder(null)}
+                aria-label="Close reject order dialog"
               >
                 &times;
               </button>
@@ -3616,15 +4007,41 @@ function App() {
                   background: 'rgba(59, 130, 246, 0.1)',
                   border: '1px solid rgba(59, 130, 246, 0.3)',
                   fontSize: '0.85rem',
-                  color: '#1e40af'
+                  color: '#1e40af',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '6px'
                 }}>
-                  💳 <strong>Customer Paid Online (GHS {(Number(rejectModalOrder.total_minor || 0) / 100).toFixed(2)}):</strong> Confirming rejection will automatically trigger a full refund reversal back to the customer's Mobile Money or Card.
+                  <Icon name="creditCard" size={14} style={{ marginTop: '2px', flexShrink: 0 }} />
+                  <span>
+                    <strong>Customer Paid Online (GHS {(Number(rejectModalOrder.total_minor || 0) / 100).toFixed(2)}):</strong> Confirming rejection will automatically trigger a full refund reversal back to the customer's Mobile Money or Card.
+                  </span>
                 </div>
               )}
 
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', marginBottom: '0.85rem' }}>
                 Please select a reason for rejecting this order. The customer will receive an immediate notification, and any temporary stock reservation will be safely released.
               </p>
+
+              {/* 1-Click Quick Reason Pills */}
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                {[
+                  { key: 'Out of physical stock', label: 'Physical stock depleted' },
+                  { key: 'Doctor prescription clarification required', label: 'Rx clarification' },
+                  { key: 'Delivery address outside operational coverage', label: 'Outside delivery zone' },
+                  { key: 'Batch expired or damaged', label: 'Damaged / expired' },
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`btn btn-sm ${rejectReason === item.key ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ fontSize: '0.74rem', padding: '0.25rem 0.55rem' }}
+                    onClick={() => setRejectReason(item.key)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
 
               <div className="form-group">
                 <label className="form-label">Primary Reason</label>
@@ -3678,10 +4095,16 @@ function App() {
 
       {isNotificationsOpen && currentUser && (
         <div className="modal-overlay" onClick={() => setIsNotificationsOpen(false)}>
-          <div className="modal-card notification-modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card notification-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notifications-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Notifications</h3>
-              <button className="modal-close" onClick={() => setIsNotificationsOpen(false)}>&times;</button>
+              <h3 id="notifications-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Notifications</h3>
+              <button className="modal-close" onClick={() => setIsNotificationsOpen(false)} aria-label="Close notifications">&times;</button>
             </div>
             <div className="modal-body">
               {myNotifications.length === 0 ? (
@@ -3752,10 +4175,16 @@ function App() {
       {/* USER PROFILE MODAL */}
       {isProfileOpen && currentUser && (
         <div className="modal-overlay" onClick={() => setIsProfileOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Account Profile</h3>
-              <button className="modal-close" onClick={() => setIsProfileOpen(false)}>&times;</button>
+              <h3 id="profile-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Account Profile</h3>
+              <button className="modal-close" onClick={() => setIsProfileOpen(false)} aria-label="Close account profile">&times;</button>
             </div>
             <div className="modal-body">
               <div style={{ background: 'var(--card-alt)', padding: '1.35rem', borderRadius: 'var(--radius-xl)', marginBottom: '1.25rem', border: '1px solid var(--border)' }}>
@@ -3766,8 +4195,9 @@ function App() {
                     Role: {currentUser.role}
                   </span>
                   {pharmacyData?.display_name && (
-                    <span className="badge badge-likely">
-                      🏥 {pharmacyData.display_name}
+                    <span className="badge badge-likely" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      <Icon name="hospital" size={12} />
+                      <span>{pharmacyData.display_name}</span>
                     </span>
                   )}
                 </div>
@@ -3782,7 +4212,7 @@ function App() {
               {(currentUser.role === 'PHARMACY_ADMIN' || currentUser.role === 'PHARMACY_STAFF') && (
                 <button
                   className="btn btn-primary"
-                  style={{ width: '100%', marginBottom: '0.75rem', padding: '0.75rem', fontWeight: 700 }}
+                  style={{ width: '100%', marginBottom: '0.75rem', padding: '0.75rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                   onClick={() => {
                     setIsProfileOpen(false);
                     setActivePortal('pharmacy');
@@ -3791,7 +4221,8 @@ function App() {
                     if (currentToken) loadPharmacyData(currentToken);
                   }}
                 >
-                  🏥 Go to Pharmacy Operations Portal
+                  <Icon name="hospital" size={14} />
+                  <span>Go to Pharmacy Operations Portal</span>
                 </button>
               )}
 
@@ -3799,21 +4230,23 @@ function App() {
                 <>
                   <button
                     className="btn btn-secondary"
-                    style={{ width: '100%', marginBottom: '0.75rem', padding: '0.75rem' }}
+                    style={{ width: '100%', marginBottom: '0.75rem', padding: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                     onClick={() => { setIsProfileOpen(false); setIsMyOrdersOpen(true); fetchMyOrders(); }}
                   >
-                    🛍️ View My Orders
+                    <Icon name="orders" size={14} />
+                    <span>View My Orders</span>
                   </button>
                   {!isStandaloneMode && (
                     <button
                       className="btn btn-outline"
-                      style={{ width: '100%', marginBottom: '0.75rem', padding: '0.75rem', borderColor: 'var(--primary)', color: 'var(--primary)' }}
+                      style={{ width: '100%', marginBottom: '0.75rem', padding: '0.75rem', borderColor: 'var(--primary)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                       onClick={() => {
                         setIsProfileOpen(false);
                         handleInstallPwa();
                       }}
                     >
-                      📲 Install App on Phone
+                      <Icon name="phone" size={14} />
+                      <span>Install App on Phone</span>
                     </button>
                   )}
                   <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem', padding: '0.85rem', marginBottom: '0.75rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)' }}>
@@ -3927,13 +4360,33 @@ function App() {
         />
       )}
 
+      {/* OPTION B: DISPENSARY PICK SLIP / HANDOVER RECEIPT MODAL */}
+      {activePickSlipOrder && (
+        <PickSlipModal
+          order={activePickSlipOrder}
+          pharmacyData={pharmacyData}
+          currentUser={currentUser}
+          onClose={() => setActivePickSlipOrder(null)}
+        />
+      )}
+
       {/* PWA INSTALLATION GUIDE MODAL */}
       {isInstallGuideOpen && (
         <div className="modal-overlay" onClick={() => setIsInstallGuideOpen(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="install-guide-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '440px' }}
+          >
             <div className="modal-header">
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 800 }}>📲 Install PharmaLink App</h3>
-              <button className="modal-close" onClick={() => setIsInstallGuideOpen(false)}>&times;</button>
+              <h3 id="install-guide-modal-title" style={{ fontSize: '1.2rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name="phone" size={16} />
+                <span>Install PharmaLink App</span>
+              </h3>
+              <button className="modal-close" onClick={() => setIsInstallGuideOpen(false)} aria-label="Close install guide">&times;</button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', background: 'var(--card-alt)', padding: '0.85rem', borderRadius: 'var(--radius-lg)' }}>
@@ -3945,26 +4398,27 @@ function App() {
               </div>
 
               <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0.9rem' }}>
-                <strong style={{ display: 'block', marginBottom: '0.35rem', color: 'var(--primary)', fontSize: '0.9rem' }}>
-                  🤖 On Android (Chrome / Edge / Samsung Internet):
+                <strong style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.35rem', color: 'var(--primary)', fontSize: '0.9rem' }}>
+                  <Icon name="smartphone" size={15} /> On Android (Chrome / Edge / Samsung Internet):
                 </strong>
                 <ol style={{ paddingLeft: '1.2rem', fontSize: '0.85rem', lineHeight: 1.6, margin: 0, color: 'var(--text-main)' }}>
                   <li>Tap the <strong>three dots (⋮)</strong> menu in your browser's top right corner.</li>
                   <li>Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.</li>
                   <li>Confirm by tapping <strong>Install</strong>.</li>
                 </ol>
-                <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--text-muted)', background: 'var(--card-alt)', padding: '0.4rem 0.6rem', borderRadius: 'var(--radius-sm)' }}>
-                  💡 <em>Note: If you are in an <strong>Incognito tab</strong>, open PharmaLink in a normal tab — browsers disable app installation in private tabs.</em>
+                <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--text-muted)', background: 'var(--card-alt)', padding: '0.4rem 0.6rem', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Icon name="info" size={13} style={{ flexShrink: 0 }} />
+                  <em>Note: If you are in an <strong>Incognito tab</strong>, open PharmaLink in a normal tab — browsers disable app installation in private tabs.</em>
                 </div>
               </div>
 
               <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0.9rem' }}>
-                <strong style={{ display: 'block', marginBottom: '0.35rem', color: 'var(--primary)', fontSize: '0.9rem' }}>
-                  🍎 On iPhone / iPad (Safari):
+                <strong style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '0.35rem', color: 'var(--primary)', fontSize: '0.9rem' }}>
+                  <Icon name="smartphone" size={15} /> On iPhone / iPad (Safari):
                 </strong>
                 <ol style={{ paddingLeft: '1.2rem', fontSize: '0.85rem', lineHeight: 1.6, margin: 0, color: 'var(--text-main)' }}>
                   <li>Tap the <strong>Share</strong> button (the square with an arrow pointing up ⎋) at the bottom.</li>
-                  <li>Scroll down and tap <strong>"Add to Home Screen"</strong> (➕).</li>
+                  <li>Scroll down and tap <strong>"Add to Home Screen"</strong> (+).</li>
                   <li>Tap <strong>Add</strong> in the top-right corner.</li>
                 </ol>
               </div>
