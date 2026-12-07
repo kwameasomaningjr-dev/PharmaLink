@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, Component } from 'react';
 import ReactDOM from 'react-dom/client';
 import { motion } from 'framer-motion';
-import { IntroAnimation } from './components/common/IntroAnimation';
 import { TextRevealByWord } from './components/ui/text-reveal';
 import { MedicineDetailModal } from './components/MedicineDetailModal';
 import { PharmacyRadarMap } from './components/PharmacyRadarMap';
@@ -1722,9 +1721,6 @@ function App() {
         Skip to main content
       </a>
       
-      {/* INITIAL INTRO SPLASH SCENE */}
-      <IntroAnimation />
-
       {/* HEADER & NAVBAR */}
       {activePortal === 'customer' ? (
       <header className="navbar">
