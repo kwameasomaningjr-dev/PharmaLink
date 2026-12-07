@@ -49,3 +49,41 @@ authRouter.post('/change-password', authenticateJwt, async (req: Request, res: R
     next(err);
   }
 });
+
+authRouter.get('/config', (_req: Request, res: Response) => {
+  return sendSuccess(res, {
+    google_client_id: process.env.GOOGLE_CLIENT_ID?.trim() || null,
+  });
+});
+
+authRouter.post('/forgot-password', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await AuthService.forgotPassword(req.body?.identifier, getCorrelationId(req));
+    return sendSuccess(res, result, 200);
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/reset-password', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await AuthService.resetPassword(
+      req.body?.identifier,
+      req.body?.code,
+      req.body?.new_password,
+      getCorrelationId(req)
+    );
+    return sendSuccess(res, result, 200);
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/google', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await AuthService.loginWithGoogle(req.body?.credential, getCorrelationId(req));
+    return sendSuccess(res, result, 200);
+  } catch (err) {
+    next(err);
+  }
+});

@@ -398,4 +398,28 @@ describe('owned commerce and integration contracts', () => {
     expect(acceptRes.body.data.pharmacy_id).toBe(osuId);
     expect(acceptRes.body.data.transfer_target_pharmacy_id).toBeNull();
   });
+
+  it('supports forgot-password and reset-password with 6-digit code', async () => {
+    const forgotRes = await request(app)
+      .post('/v1/auth/forgot-password')
+      .send({ identifier: 'kwame.customer@gmail.com' });
+    expect(forgotRes.status).toBe(200);
+    const code = forgotRes.body.data.dev_code;
+    expect(code).toMatch(/^\d{6}$/);
+
+    const resetRes = await request(app)
+      .post('/v1/auth/reset-password')
+      .send({
+        identifier: 'kwame.customer@gmail.com',
+        code,
+        new_password: 'NewPassword123!',
+      });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.data.success).toBe(true);
+
+    const loginNew = await request(app)
+      .post('/v1/auth/login')
+      .send({ identifier: 'kwame.customer@gmail.com', password: 'NewPassword123!' });
+    expect(loginNew.status).toBe(200);
+  });
 });

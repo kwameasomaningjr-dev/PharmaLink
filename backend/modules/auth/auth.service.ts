@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database/connection.js';
@@ -382,5 +383,186 @@ export class AuthService {
     });
 
     return { success: true, message: 'Password updated successfully.', token };
+  }
+
+  public static async forgotPassword(identifier: string, correlationId?: string): Promise<{ message: string; dev_code?: string }> {
+    const clean = typeof identifier === 'string' ? identifier.trim() : '';
+    if (!clean) {
+      throw new ValidationError('Please enter your email address or phone number.');
+    }
+
+    const isEmail = clean.includes('@');
+    let userRes;
+    if (isEmail) {
+      userRes = await db.query(`SELECT id, email, phone, status FROM users WHERE LOWER(email) = LOWER($1)`, [clean]);
+    } else {
+      const normalized = normalizePhone(clean);
+      const digitsOnly = normalized ? normalized.replace(/\D/g, '') : clean.replace(/\D/g, '');
+      userRes = await db.query(
+        `SELECT id, email, phone, status FROM users WHERE phone = $1 OR REPLACE(REPLACE(phone, '+', ''), ' ', '') = $2`,
+        [normalized, digitsOnly]
+      );
+    }
+
+    const genericMessage = 'If an account matches, a 6-digit reset code has been generated.';
+    if (userRes.rowCount === 0 || userRes.rows[0].status !== 'ACTIVE') {
+      return { message: genericMessage };
+    }
+
+    const user = userRes.rows[0];
+    const code = String(crypto.randomInt(100000, 999999));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    await db.query(
+      `INSERT INTO password_resets (id, user_id, code_hash, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [uuidv4(), user.id, codeHash, expiresAt]
+    );
+
+    await AuditService.recordEvent({
+      actorUserId: user.id,
+      pharmacyId: null,
+      eventType: 'PASSWORD_RESET_REQUESTED',
+      entityType: 'USER',
+      entityId: user.id,
+      correlationId,
+      metadata: { channel: isEmail ? 'email' : 'phone' },
+    });
+
+    if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
+      return { message: genericMessage, dev_code: code };
+    }
+    return { message: genericMessage };
+  }
+
+  public static async resetPassword(
+    identifier: string,
+    code: string,
+    newPassword: string,
+    correlationId?: string
+  ): Promise<{ success: boolean; message: string }> {
+    const cleanId = typeof identifier === 'string' ? identifier.trim() : '';
+    const cleanCode = typeof code === 'string' ? code.trim() : '';
+    if (!cleanId || !cleanCode || !newPassword || newPassword.length < 8) {
+      throw new ValidationError('Identifier, 6-digit code, and a new password (min 8 chars) are required.');
+    }
+
+    const isEmail = cleanId.includes('@');
+    let userRes;
+    if (isEmail) {
+      userRes = await db.query(`SELECT id, status FROM users WHERE LOWER(email) = LOWER($1)`, [cleanId]);
+    } else {
+      const normalized = normalizePhone(cleanId);
+      const digitsOnly = normalized ? normalized.replace(/\D/g, '') : cleanId.replace(/\D/g, '');
+      userRes = await db.query(
+        `SELECT id, status FROM users WHERE phone = $1 OR REPLACE(REPLACE(phone, '+', ''), ' ', '') = $2`,
+        [normalized, digitsOnly]
+      );
+    }
+
+    if (userRes.rowCount === 0 || userRes.rows[0].status !== 'ACTIVE') {
+      throw new ValidationError('Invalid or expired reset code.');
+    }
+    const userId = userRes.rows[0].id;
+    const codeHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
+
+    const resetRes = await db.query(
+      `SELECT id FROM password_resets
+       WHERE user_id = $1
+         AND code_hash = $2
+         AND used_at IS NULL
+         AND expires_at > CURRENT_TIMESTAMP
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [userId, codeHash]
+    );
+    if (resetRes.rowCount === 0) {
+      throw new ValidationError('Invalid or expired reset code.');
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await db.query(`UPDATE password_resets SET used_at = CURRENT_TIMESTAMP WHERE id = $1`, [resetRes.rows[0].id]);
+    await db.query(
+      `UPDATE users SET password_hash = $1, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+      [newHash, userId]
+    );
+
+    await AuditService.recordEvent({
+      actorUserId: userId,
+      pharmacyId: null,
+      eventType: 'PASSWORD_RESET_COMPLETED',
+      entityType: 'USER',
+      entityId: userId,
+      correlationId,
+      metadata: {},
+    });
+
+    return { success: true, message: 'Password reset successfully. You can now sign in.' };
+  }
+
+  public static async loginWithGoogle(credential: string, correlationId?: string): Promise<{ user: Partial<User>; token: string }> {
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      throw new ValidationError('Google Sign-In is not configured on this server.');
+    }
+    if (!credential || typeof credential !== 'string') {
+      throw new ValidationError('Google credential token is required.');
+    }
+
+    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+    if (!verifyRes.ok) {
+      throw new UnauthorizedError('Invalid Google Sign-In token.');
+    }
+    const payload = (await verifyRes.json()) as any;
+    if (payload.aud !== clientId || payload.email_verified !== 'true' || !payload.email) {
+      throw new UnauthorizedError('Google Sign-In token could not be verified for this app.');
+    }
+
+    const email = String(payload.email).toLowerCase().trim();
+    const existing = await db.query<User>(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [email]);
+
+    let user: User;
+    if (existing.rowCount > 0) {
+      user = existing.rows[0];
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedError('Account is disabled. Contact support.');
+      }
+    } else {
+      const userId = uuidv4();
+      const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      const firstName = String(payload.given_name || payload.name?.split(' ')[0] || 'Customer').slice(0, 100);
+      const lastName = payload.family_name ? String(payload.family_name).slice(0, 100) : null;
+      const inserted = await db.query<User>(
+        `INSERT INTO users (id, email, phone, password_hash, role, first_name, last_name, status)
+         VALUES ($1, $2, NULL, $3, 'CUSTOMER', $4, $5, 'ACTIVE')
+         RETURNING *`,
+        [userId, email, randomPasswordHash, firstName, lastName]
+      );
+      user = inserted.rows[0];
+    }
+
+    await AuditService.recordEvent({
+      actorUserId: user.id,
+      pharmacyId: null,
+      eventType: 'USER_GOOGLE_LOGIN',
+      entityType: 'USER',
+      entityId: user.id,
+      correlationId,
+      metadata: { email },
+    });
+
+    const token = generateToken({
+      id: user.id,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      token_version: user.token_version ?? 1,
+    });
+
+    const { password_hash, ...safeUser } = user;
+    return { user: safeUser, token };
   }
 }

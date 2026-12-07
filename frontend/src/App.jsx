@@ -329,6 +329,12 @@ function App() {
 
   // Modals
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState(null);
+  const [loginView, setLoginView] = useState('login'); // 'login' | 'forgot' | 'reset'
+  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const googleBtnRef = useRef(null);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [registerRole, setRegisterRole] = useState('CUSTOMER'); // 'CUSTOMER' | 'PHARMACY_ADMIN'
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -881,6 +887,48 @@ function App() {
   }, [searchQuery, selectedPharmacyFilter, location.lat, location.lng, activePage]);
 
   // Handle Sign In (Login)
+  useEffect(() => {
+    fetch('/v1/auth/config')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.data?.google_client_id) setGoogleClientId(d.data.google_client_id);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isLoginOpen || loginView !== 'login' || !googleClientId || !googleBtnRef.current) return;
+    if (!window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: async (response) => {
+        try {
+          setAuthError('');
+          const res = await fetch('/v1/auth/google', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ credential: response.credential }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.data) throw new Error(data.error?.message || 'Google sign-in failed.');
+          setCurrentUser(data.data.user);
+          setCurrentToken(data.data.token);
+          setIsLoginOpen(false);
+          showToast(`Welcome, ${data.data.user.first_name}!`, 'success');
+        } catch (err) {
+          setAuthError(err.message);
+        }
+      },
+    });
+    googleBtnRef.current.innerHTML = '';
+    window.google.accounts.id.renderButton(googleBtnRef.current, {
+      theme: isDarkMode ? 'filled_black' : 'outline',
+      size: 'large',
+      width: 320,
+      text: 'continue_with',
+    });
+  }, [isLoginOpen, loginView, googleClientId, isDarkMode, showToast]);
+
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
     setAuthError('');
@@ -3500,8 +3548,10 @@ function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <h3 id="login-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Sign In to PharmaLink</h3>
-              <button className="modal-close" onClick={() => setIsLoginOpen(false)} aria-label="Close sign in dialog">&times;</button>
+              <h3 id="login-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>
+                {loginView === 'login' ? 'Sign In to PharmaLink' : loginView === 'forgot' ? 'Reset Your Password' : 'Enter Reset Code'}
+              </h3>
+              <button className="modal-close" onClick={() => { setIsLoginOpen(false); setLoginView('login'); setAuthError(''); }} aria-label="Close sign in dialog">&times;</button>
             </div>
             <div className="modal-body">
               {authError && (
@@ -3510,35 +3560,154 @@ function App() {
                 </div>
               )}
 
-              <form onSubmit={handleLogin}>
-                <div className="form-group">
-                  <label className="form-label">Email Address or Phone Number</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="e.g. 0550000006 or kwame@example.com"
-                    value={loginIdentifier}
-                    onChange={(e) => setLoginIdentifier(e.target.value)}
-                    required
-                  />
-                </div>
+              {loginView === 'login' && (
+                <>
+                  <form onSubmit={handleLogin}>
+                    <div className="form-group">
+                      <label className="form-label">Email Address or Phone Number</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="e.g. 0550000006 or kwame@example.com"
+                        value={loginIdentifier}
+                        onChange={(e) => setLoginIdentifier(e.target.value)}
+                        required
+                      />
+                    </div>
 
-                <div className="form-group">
-                  <label className="form-label">Password</label>
-                  <input
-                    type="password"
-                    className="form-input"
-                    placeholder="Enter your password"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    required
-                  />
-                </div>
+                    <div className="form-group">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <label className="form-label">Password</label>
+                        <button
+                          type="button"
+                          style={{ fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 700 }}
+                          onClick={() => { setAuthError(''); setResetIdentifier(loginIdentifier); setLoginView('forgot'); }}
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <input
+                        type="password"
+                        className="form-input"
+                        placeholder="Enter your password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        required
+                      />
+                    </div>
 
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.5rem' }}>
-                  Sign In
-                </button>
-              </form>
+                    <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.5rem' }}>
+                      Sign In
+                    </button>
+                  </form>
+
+                  {googleClientId && (
+                    <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem' }}>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>OR</span>
+                      <div ref={googleBtnRef} />
+                    </div>
+                  )}
+                </>
+              )}
+
+              {loginView === 'forgot' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setAuthError('');
+                    try {
+                      const res = await fetch('/v1/auth/forgot-password', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ identifier: resetIdentifier }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error?.message || 'Could not request reset code.');
+                      showToast(data.data?.dev_code ? `Reset code (dev): ${data.data.dev_code}` : data.data?.message || 'Reset code requested.', 'info');
+                      setLoginView('reset');
+                    } catch (err) {
+                      setAuthError(err.message);
+                    }
+                  }}
+                >
+                  <div className="form-group">
+                    <label className="form-label">Email Address or Phone Number</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. 0550000006 or kwame@example.com"
+                      value={resetIdentifier}
+                      onChange={(e) => setResetIdentifier(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem' }}>
+                    Send 6-Digit Reset Code
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" style={{ width: '100%', marginTop: '0.6rem' }} onClick={() => setLoginView('login')}>
+                    Back to Sign In
+                  </button>
+                </form>
+              )}
+
+              {loginView === 'reset' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setAuthError('');
+                    try {
+                      const res = await fetch('/v1/auth/reset-password', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          identifier: resetIdentifier,
+                          code: resetCode,
+                          new_password: resetNewPassword,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error?.message || 'Could not reset password.');
+                      showToast('Password updated! Please sign in.', 'success');
+                      setLoginIdentifier(resetIdentifier);
+                      setResetCode('');
+                      setResetNewPassword('');
+                      setLoginView('login');
+                    } catch (err) {
+                      setAuthError(err.message);
+                    }
+                  }}
+                >
+                  <div className="form-group">
+                    <label className="form-label">6-Digit Reset Code</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="123456"
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">New Password (min 8 characters)</label>
+                    <input
+                      type="password"
+                      className="form-input"
+                      placeholder="Enter new password"
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      required
+                      minLength={8}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem' }}>
+                    Reset Password
+                  </button>
+                  <button type="button" className="btn btn-outline btn-sm" style={{ width: '100%', marginTop: '0.6rem' }} onClick={() => setLoginView('login')}>
+                    Back to Sign In
+                  </button>
+                </form>
+              )}
 
               <div style={{ marginTop: '1.25rem', textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
                 Don't have an account?{' '}

@@ -328,4 +328,17 @@ CREATE INDEX IF NOT EXISTS idx_pharmacies_organization ON pharmacies(organizatio
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS transfer_target_pharmacy_id UUID REFERENCES pharmacies(id) ON DELETE SET NULL;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS transfer_proposed_at TIMESTAMPTZ;
+
+-- ==========================================
+-- PASSWORD RESETS (6-digit OTP reset flow)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS password_resets (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, created_at DESC);
 `;

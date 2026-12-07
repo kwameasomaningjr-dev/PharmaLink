@@ -70,6 +70,9 @@ export function createApp(isReady: () => boolean = () => true) {
   app.use('/v1/auth/login', authRateLimiter);
   app.use('/v1/auth/register', authRateLimiter);
   app.use('/v1/auth/change-password', authRateLimiter);
+  app.use('/v1/auth/forgot-password', authRateLimiter);
+  app.use('/v1/auth/reset-password', authRateLimiter);
+  app.use('/v1/auth/google', authRateLimiter);
 
   // Health check (verifies startup readiness and DB reachability for PaaS probes)
   app.get('/health', async (_req, res) => {
