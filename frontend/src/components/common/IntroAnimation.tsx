@@ -58,11 +58,6 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
     }
   }, [showIntro, dismissIntro]);
 
-  // If intro has already been played or is dismissed, render nothing
-  if (!showIntro) {
-    return null;
-  }
-
   // Add keyframe styles once (only on first mount)
   useEffect(() => {
     const styleEl = document.createElement("style");
@@ -79,6 +74,11 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
     `;
     document.head.appendChild(styleEl);
   }, []);
+
+  // If intro has already been played or is dismissed, render nothing
+  if (!showIntro) {
+    return null;
+  }
 
   // Animate key PharmaLink value propositions using staggered words
   const valueWords = customText?.split(" ") || [
