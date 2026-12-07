@@ -66,7 +66,7 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
   // Add keyframe styles once (only on first mount)
   useEffect(() => {
     const styleEl = document.createElement("style");
-    styleEl.textContent `
+    styleEl.textContent = `
       @keyframes bgShift {
         0% { background: linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1e293b 100%); }
         50% { background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%); }
