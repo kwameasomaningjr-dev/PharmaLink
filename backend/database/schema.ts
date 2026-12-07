@@ -312,4 +312,20 @@ CREATE TABLE IF NOT EXISTS cart_items (
 
 CREATE INDEX IF NOT EXISTS idx_cart_items_user ON cart_items(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_cart_items_medicine ON cart_items(medicine_id);
+
+-- ==========================================
+-- ORGANIZATIONS (Multi-branch pharmacy chains)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS organizations (
+  id UUID PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE pharmacies ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_pharmacies_organization ON pharmacies(organization_id);
+
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS transfer_target_pharmacy_id UUID REFERENCES pharmacies(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS transfer_proposed_at TIMESTAMPTZ;
 `;

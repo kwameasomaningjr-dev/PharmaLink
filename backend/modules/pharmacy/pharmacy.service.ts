@@ -516,5 +516,102 @@ export class PharmacyService {
       metadata: {},
     });
   }
+
+  public static async listOrganizations() {
+    const res = await db.query(
+      `SELECT o.*, COUNT(p.id)::int AS branch_count
+       FROM organizations o
+       LEFT JOIN pharmacies p ON p.organization_id = o.id
+       GROUP BY o.id
+       ORDER BY o.created_at DESC`
+    );
+    return res.rows;
+  }
+
+  public static async createOrganization(name: string) {
+    const clean = typeof name === 'string' ? name.trim() : '';
+    if (!clean) throw new ValidationError('Organization name is required.');
+    const id = uuidv4();
+    const res = await db.query(
+      `INSERT INTO organizations (id, name, status) VALUES ($1, $2, 'ACTIVE') RETURNING *`,
+      [id, clean]
+    );
+    return res.rows[0];
+  }
+
+  public static async assignPharmacyOrganization(
+    pharmacyId: string,
+    organizationId: string | null,
+    actorUserId: string,
+    correlationId?: string
+  ) {
+    const pharm = await db.query(`SELECT id FROM pharmacies WHERE id = $1`, [pharmacyId]);
+    if (pharm.rowCount === 0) throw new NotFoundError('Pharmacy');
+
+    if (organizationId) {
+      const org = await db.query(`SELECT id FROM organizations WHERE id = $1`, [organizationId]);
+      if (org.rowCount === 0) throw new NotFoundError('Organization');
+    }
+
+    const updated = await db.query(
+      `UPDATE pharmacies SET organization_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *`,
+      [organizationId || null, pharmacyId]
+    );
+
+    await AuditService.recordEvent({
+      actorUserId,
+      pharmacyId,
+      eventType: 'PHARMACY_ORGANIZATION_UPDATED',
+      entityType: 'PHARMACY',
+      entityId: pharmacyId,
+      correlationId,
+      metadata: { organization_id: organizationId || null },
+    });
+
+    return updated.rows[0];
+  }
+
+  public static async listSisterBranches(pharmacyId: string, orderId?: string) {
+    const selfRes = await db.query(`SELECT organization_id FROM pharmacies WHERE id = $1`, [pharmacyId]);
+    const orgId = selfRes.rows[0]?.organization_id;
+    if (!orgId) return [];
+
+    const branchesRes = await db.query(
+      `SELECT id, display_name, address_line, city, region, phone, fulfillment_options
+       FROM pharmacies
+       WHERE organization_id = $1
+         AND id <> $2
+         AND verification_status = 'VERIFIED'
+       ORDER BY display_name ASC`,
+      [orgId, pharmacyId]
+    );
+
+    if (!orderId) return branchesRes.rows;
+
+    const itemsRes = await db.query(
+      `SELECT medicine_id, quantity FROM order_items WHERE order_id = $1`,
+      [orderId]
+    );
+    const orderItems = itemsRes.rows;
+    if (orderItems.length === 0) return branchesRes.rows;
+
+    const enriched = [];
+    for (const branch of branchesRes.rows) {
+      let hasAllItems = true;
+      for (const item of orderItems) {
+        const inv = await db.query(
+          `SELECT available_quantity FROM inventory
+           WHERE pharmacy_id = $1 AND medicine_id = $2 AND status = 'ACTIVE'`,
+          [branch.id, item.medicine_id]
+        );
+        if (inv.rowCount === 0 || Number(inv.rows[0].available_quantity) < Number(item.quantity)) {
+          hasAllItems = false;
+          break;
+        }
+      }
+      enriched.push({ ...branch, has_all_items: hasAllItems });
+    }
+    return enriched;
+  }
 }
 

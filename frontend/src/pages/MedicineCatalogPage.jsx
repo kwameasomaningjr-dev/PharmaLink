@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/common/Icon';
+
+const PAGE_SIZE = 20;
 
 export function MedicineCatalogPage({
   searchResults = [],
@@ -15,7 +17,18 @@ export function MedicineCatalogPage({
   onClearPharmacyFilter,
   onUploadRx,
 }) {
-  const catalog = Array.from(searchResults.reduce((medicineMap, item) => {
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [searchQuery, selectedPharmacyFilter?.id, inStockOnly]);
+
+  const filteredResults = inStockOnly
+    ? searchResults.filter((item) => item.availability_state !== 'out_of_stock')
+    : searchResults;
+
+  const catalog = Array.from(filteredResults.reduce((medicineMap, item) => {
     // If pharmacy filter is active, only include items belonging to that pharmacy
     if (selectedPharmacyFilter && item.pharmacy?.id !== selectedPharmacyFilter.id) {
       return medicineMap;
@@ -137,6 +150,15 @@ export function MedicineCatalogPage({
             </p>
           </div>
           <div className="catalog-heading-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${inStockOnly ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setInStockOnly((v) => !v)}
+              aria-pressed={inStockOnly}
+            >
+              <Icon name="check" size={13} style={{ marginRight: '4px' }} />
+              In Stock Only
+            </button>
             {!selectedPharmacyFilter && (
               <label className="catalog-filter-control">
                 <span>Category</span>
@@ -195,8 +217,9 @@ export function MedicineCatalogPage({
             </div>
           )
         ) : (
+          <>
           <div className="catalog-grid">
-            {catalog.map((entry) => {
+            {catalog.slice(0, visibleCount).map((entry) => {
               const bestOption = entry.pharmacies[0];
               const requiresPrescription = entry.medicine.prescription_required;
               const inCartQty = cartItems.find((i) =>
@@ -278,6 +301,21 @@ export function MedicineCatalogPage({
               );
             })}
           </div>
+          {catalog.length > visibleCount && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem', marginTop: '1.75rem' }}>
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                Showing {Math.min(visibleCount, catalog.length)} of {catalog.length} medicines
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              >
+                Load more medicines
+              </button>
+            </div>
+          )}
+          </>
         )}
       </section>
     </div>

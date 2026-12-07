@@ -177,6 +177,37 @@ v1Router.patch('/platform/pharmacies/:id/verification', authenticateJwt, require
   }
 });
 
+v1Router.get('/platform/organizations', authenticateJwt, requireRoles('PLATFORM_OPS'), async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    return sendSuccess(res, await PharmacyService.listOrganizations());
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.post('/platform/organizations', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const org = await PharmacyService.createOrganization(req.body?.name);
+    return sendSuccess(res, org, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.patch('/platform/pharmacies/:id/organization', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const pharmacy = await PharmacyService.assignPharmacyOrganization(
+      req.params.id,
+      req.body?.organization_id ?? null,
+      req.user!.id,
+      getCorrelationId(req)
+    );
+    return sendSuccess(res, pharmacy);
+  } catch (err) {
+    next(err);
+  }
+});
+
 v1Router.get('/platform/audit', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const requestedLimit = Number(req.query.limit || 30);
@@ -225,6 +256,37 @@ v1Router.get('/pharmacies/me', authenticateJwt, requirePharmacyStaff, async (req
   try {
     const pharmacy = await PharmacyService.getPharmacyById(req.pharmacyId!);
     if (!pharmacy) throw new NotFoundError('Pharmacy');
+    return sendSuccess(res, pharmacy);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.get('/platform/organizations', authenticateJwt, requireRoles('PLATFORM_OPS'), async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    return sendSuccess(res, await PharmacyService.listOrganizations());
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.post('/platform/organizations', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const org = await PharmacyService.createOrganization(req.body?.name);
+    return sendSuccess(res, org, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.patch('/platform/pharmacies/:id/organization', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const pharmacy = await PharmacyService.assignPharmacyOrganization(
+      req.params.id,
+      req.body?.organization_id ?? null,
+      req.user!.id,
+      getCorrelationId(req)
+    );
     return sendSuccess(res, pharmacy);
   } catch (err) {
     next(err);
@@ -293,6 +355,37 @@ v1Router.get('/pharmacies/:id', async (req: Request, res: Response, next: NextFu
   try {
     const pharmacy = await PharmacyService.getPharmacyById(req.params.id);
     if (!pharmacy) throw new NotFoundError('Pharmacy');
+    return sendSuccess(res, pharmacy);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.get('/platform/organizations', authenticateJwt, requireRoles('PLATFORM_OPS'), async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    return sendSuccess(res, await PharmacyService.listOrganizations());
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.post('/platform/organizations', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const org = await PharmacyService.createOrganization(req.body?.name);
+    return sendSuccess(res, org, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.patch('/platform/pharmacies/:id/organization', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const pharmacy = await PharmacyService.assignPharmacyOrganization(
+      req.params.id,
+      req.body?.organization_id ?? null,
+      req.user!.id,
+      getCorrelationId(req)
+    );
     return sendSuccess(res, pharmacy);
   } catch (err) {
     next(err);
@@ -470,6 +563,23 @@ v1Router.post('/orders/:id/cancel', authenticateJwt, async (req: Request, res: R
   }
 });
 
+v1Router.post('/orders/:id/respond-transfer', authenticateJwt, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (typeof req.body?.accept !== 'boolean') {
+      throw new ValidationError('accept must be a boolean.');
+    }
+    const order = await OrderService.respondToTransfer(
+      req.params.id,
+      req.user!.id,
+      req.body.accept,
+      getCorrelationId(req)
+    );
+    return sendSuccess(res, order);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ==========================================
 // 4B. USER NOTIFICATIONS
 // ==========================================
@@ -544,6 +654,31 @@ v1Router.post('/pharmacy/orders/:id/reject', authenticateJwt, requirePharmacySta
       req.user!.id,
       req.pharmacyId!,
       rejection_reason,
+      getCorrelationId(req)
+    );
+    return sendSuccess(res, order);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.get('/pharmacy/sister-branches', authenticateJwt, requirePharmacyStaff, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orderId = typeof req.query.order_id === 'string' ? req.query.order_id : undefined;
+    const branches = await PharmacyService.listSisterBranches(req.pharmacyId!, orderId);
+    return sendSuccess(res, branches);
+  } catch (err) {
+    next(err);
+  }
+});
+
+v1Router.post('/pharmacy/orders/:id/propose-transfer', authenticateJwt, requirePharmacyStaff, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const order = await OrderService.proposeTransfer(
+      req.params.id,
+      req.pharmacyId!,
+      req.body?.target_pharmacy_id,
+      req.user!.id,
       getCorrelationId(req)
     );
     return sendSuccess(res, order);

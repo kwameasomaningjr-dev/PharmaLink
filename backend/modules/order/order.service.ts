@@ -958,4 +958,159 @@ export class OrderService {
     }
     return count;
   }
+
+  /**
+   * Pharmacy staff proposes transferring a PENDING order to a verified sister branch
+   * in the same organization that carries all items. Customer must approve before moving.
+   */
+  public static async proposeTransfer(
+    orderId: string,
+    fromPharmacyId: string,
+    targetPharmacyId: string,
+    actorUserId: string,
+    correlationId?: string
+  ): Promise<Order> {
+    if (!targetPharmacyId || targetPharmacyId === fromPharmacyId) {
+      throw new ValidationError('Select a different sister branch to transfer this order.');
+    }
+
+    const orderRes = await db.query(
+      `SELECT * FROM orders WHERE id = $1 AND pharmacy_id = $2`,
+      [orderId, fromPharmacyId]
+    );
+    if (orderRes.rowCount === 0) throw new NotFoundError('Order');
+    const order = orderRes.rows[0];
+    if (order.status !== 'PENDING') {
+      throw new OrderNotAcceptableError('Only PENDING orders can be proposed for branch transfer.');
+    }
+
+    const branchesRes = await db.query(
+      `SELECT id, display_name, organization_id, verification_status
+       FROM pharmacies WHERE id IN ($1, $2)`,
+      [fromPharmacyId, targetPharmacyId]
+    );
+    const fromBranch = branchesRes.rows.find((b) => b.id === fromPharmacyId);
+    const targetBranch = branchesRes.rows.find((b) => b.id === targetPharmacyId);
+    if (!targetBranch || targetBranch.verification_status !== 'VERIFIED') {
+      throw new ValidationError('Target branch must be a verified pharmacy.');
+    }
+    if (!fromBranch?.organization_id || fromBranch.organization_id !== targetBranch.organization_id) {
+      throw new ForbiddenError('Orders can only be transferred between branches in the same organization.');
+    }
+
+    const itemsRes = await db.query(`SELECT medicine_id, quantity FROM order_items WHERE order_id = $1`, [orderId]);
+    for (const item of itemsRes.rows) {
+      const invRes = await db.query(
+        `SELECT available_quantity FROM inventory
+         WHERE pharmacy_id = $1 AND medicine_id = $2 AND status = 'ACTIVE'`,
+        [targetPharmacyId, item.medicine_id]
+      );
+      if (invRes.rowCount === 0 || Number(invRes.rows[0].available_quantity) < Number(item.quantity)) {
+        throw new ValidationError('Target sister branch does not have sufficient stock for all items in this order.');
+      }
+    }
+
+    const updated = await db.query(
+      `UPDATE orders
+       SET transfer_target_pharmacy_id = $1,
+           transfer_proposed_at = CURRENT_TIMESTAMP,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING *`,
+      [targetPharmacyId, orderId]
+    );
+
+    await AuditService.recordEvent({
+      actorUserId,
+      pharmacyId: fromPharmacyId,
+      eventType: 'ORDER_TRANSFER_PROPOSED',
+      entityType: 'ORDER',
+      entityId: orderId,
+      correlationId,
+      metadata: { target_pharmacy_id: targetPharmacyId },
+    });
+
+    await NotificationService.queueNotification({
+      userId: order.customer_id,
+      type: 'ORDER_TRANSFER_PROPOSED',
+      referenceType: 'ORDER',
+      referenceId: orderId,
+    }).catch(() => {});
+
+    return updated.rows[0];
+  }
+
+  /**
+   * Customer accepts or declines a proposed sister-branch transfer.
+   */
+  public static async respondToTransfer(
+    orderId: string,
+    customerId: string,
+    accept: boolean,
+    correlationId?: string
+  ): Promise<Order> {
+    const orderRes = await db.query(
+      `SELECT * FROM orders WHERE id = $1 AND customer_id = $2`,
+      [orderId, customerId]
+    );
+    if (orderRes.rowCount === 0) throw new NotFoundError('Order');
+    const order = orderRes.rows[0];
+    if (order.status !== 'PENDING' || !order.transfer_target_pharmacy_id) {
+      throw new ValidationError('No pending branch transfer proposal found for this order.');
+    }
+
+    if (!accept) {
+      await db.query(
+        `UPDATE orders SET transfer_target_pharmacy_id = NULL, transfer_proposed_at = NULL WHERE id = $1`,
+        [orderId]
+      );
+      await AuditService.recordEvent({
+        actorUserId: customerId,
+        pharmacyId: order.pharmacy_id,
+        eventType: 'ORDER_TRANSFER_DECLINED',
+        entityType: 'ORDER',
+        entityId: orderId,
+        correlationId,
+        metadata: { declined_target_pharmacy_id: order.transfer_target_pharmacy_id },
+      });
+      return await this.updateOrderStatus(orderId, 'CANCELLED', customerId, undefined, 'CUSTOMER');
+    }
+
+    const targetPharmacyId = order.transfer_target_pharmacy_id;
+    const updated = await db.query(
+      `UPDATE orders
+       SET pharmacy_id = $1,
+           transfer_target_pharmacy_id = NULL,
+           transfer_proposed_at = NULL,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING *`,
+      [targetPharmacyId, orderId]
+    );
+
+    await AuditService.recordEvent({
+      actorUserId: customerId,
+      pharmacyId: targetPharmacyId,
+      eventType: 'ORDER_TRANSFER_ACCEPTED',
+      entityType: 'ORDER',
+      entityId: orderId,
+      correlationId,
+      metadata: { from_pharmacy_id: order.pharmacy_id, to_pharmacy_id: targetPharmacyId },
+    });
+
+    const staffRes = await db.query(
+      `SELECT user_id FROM pharmacy_users WHERE pharmacy_id = $1 AND status = 'ACTIVE'`,
+      [targetPharmacyId]
+    );
+    for (const staff of staffRes.rows) {
+      await NotificationService.queueNotification({
+        userId: staff.user_id,
+        type: 'ORDER_TRANSFERRED_IN',
+        referenceType: 'ORDER',
+        referenceId: orderId,
+      }).catch(() => {});
+    }
+
+    return updated.rows[0];
+  }
 }

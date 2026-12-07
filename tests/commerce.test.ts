@@ -331,4 +331,71 @@ describe('owned commerce and integration contracts', () => {
     expect(delRes.status).toBe(200);
     expect(delRes.body.data.removed).toBe(true);
   });
+
+  it('supports organization linking and customer-consented sister-branch order transfer', async () => {
+    const orgRes = await request(app)
+      .post('/v1/platform/organizations')
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send({ name: 'Accra Health Chain' });
+    expect(orgRes.status).toBe(201);
+    const orgId = orgRes.body.data.id;
+
+    const eastLegonId = 'e1111111-1111-1111-1111-111111111111';
+    const osuId = 'e2222222-2222-2222-2222-222222222222';
+    const airportId = 'e3333333-3333-3333-3333-333333333333';
+
+    const link1 = await request(app)
+      .patch(`/v1/platform/pharmacies/${eastLegonId}/organization`)
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send({ organization_id: orgId });
+    expect(link1.status).toBe(200);
+
+    const link2 = await request(app)
+      .patch(`/v1/platform/pharmacies/${osuId}/organization`)
+      .set('Authorization', `Bearer ${platformToken}`)
+      .send({ organization_id: orgId });
+    expect(link2.status).toBe(200);
+
+    // Create a fresh PENDING order at East Legon
+    const orderRes = await request(app)
+      .post('/v1/orders')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        pharmacy_id: eastLegonId,
+        fulfillment_type: 'PICKUP',
+        items: [{ medicine_id: 'a1111111-1111-1111-1111-111111111111', quantity: 1 }],
+      });
+    expect(orderRes.status).toBe(201);
+    const transferOrderId = orderRes.body.data.id;
+
+    const pharmLogin = await request(app).post('/v1/auth/login').send({
+      identifier: 'admin@eastlegonrx.gh',
+      password: 'Password123!',
+    });
+    const pharmToken = pharmLogin.body.data.token;
+
+    // Cross-org transfer to unlinked Airport branch is forbidden
+    const crossOrg = await request(app)
+      .post(`/v1/pharmacy/orders/${transferOrderId}/propose-transfer`)
+      .set('Authorization', `Bearer ${pharmToken}`)
+      .send({ target_pharmacy_id: airportId });
+    expect(crossOrg.status).toBe(403);
+
+    // Propose transfer to sister Osu branch
+    const proposeRes = await request(app)
+      .post(`/v1/pharmacy/orders/${transferOrderId}/propose-transfer`)
+      .set('Authorization', `Bearer ${pharmToken}`)
+      .send({ target_pharmacy_id: osuId });
+    expect(proposeRes.status).toBe(200);
+    expect(proposeRes.body.data.transfer_target_pharmacy_id).toBe(osuId);
+
+    // Customer accepts transfer
+    const acceptRes = await request(app)
+      .post(`/v1/orders/${transferOrderId}/respond-transfer`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ accept: true });
+    expect(acceptRes.status).toBe(200);
+    expect(acceptRes.body.data.pharmacy_id).toBe(osuId);
+    expect(acceptRes.body.data.transfer_target_pharmacy_id).toBeNull();
+  });
 });
