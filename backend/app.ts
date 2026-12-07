@@ -46,7 +46,10 @@ export function createApp(isReady: () => boolean = () => true) {
 
   // Standard middleware
   app.disable('x-powered-by');
-  app.use(helmetFn({ contentSecurityPolicy: false }));
+  app.use(helmetFn({
+    contentSecurityPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  }));
   app.use(corsFn({ origin: corsOrigin }));
   app.use(express.json({
     limit: '10mb',
