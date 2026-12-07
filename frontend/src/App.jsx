@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, Component } f
 import ReactDOM from 'react-dom/client';
 import { motion } from 'framer-motion';
 import { TextRevealByWord } from './components/ui/text-reveal';
+import { BrandPulseCurtain } from './components/common/BrandPulseCurtain';
 import { MedicineDetailModal } from './components/MedicineDetailModal';
 import { PharmacyRadarMap } from './components/PharmacyRadarMap';
 import { MoMoCheckoutModal } from './components/MoMoCheckoutModal';
@@ -1721,6 +1722,7 @@ function App() {
         Skip to main content
       </a>
       
+      <BrandPulseCurtain />
       {/* HEADER & NAVBAR */}
       {activePortal === 'customer' ? (
       <header className="navbar">
