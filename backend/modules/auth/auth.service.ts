@@ -446,6 +446,9 @@ export class AuthService {
             host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
             port,
             secure: port === 465,
+            connectionTimeout: 5000,
+            greetingTimeout: 5000,
+            socketTimeout: 5000,
             auth: { user: smtpUser, pass: smtpPass },
           });
           await transporter.sendMail({

@@ -334,6 +334,7 @@ function App() {
   const [resetIdentifier, setResetIdentifier] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
+  const [isSendingReset, setIsSendingReset] = useState(false);
   const googleBtnRef = useRef(null);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [registerRole, setRegisterRole] = useState('CUSTOMER'); // 'CUSTOMER' | 'PHARMACY_ADMIN'
@@ -3614,7 +3615,9 @@ function App() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    if (isSendingReset) return;
                     setAuthError('');
+                    setIsSendingReset(true);
                     try {
                       const res = await fetch('/v1/auth/forgot-password', {
                         method: 'POST',
@@ -3627,6 +3630,8 @@ function App() {
                       setLoginView('reset');
                     } catch (err) {
                       setAuthError(err.message);
+                    } finally {
+                      setIsSendingReset(false);
                     }
                   }}
                 >
@@ -3641,8 +3646,8 @@ function App() {
                       required
                     />
                   </div>
-                  <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem' }}>
-                    Send 6-Digit Reset Code
+                  <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.85rem' }} disabled={isSendingReset}>
+                    {isSendingReset ? 'Sending...' : 'Send 6-Digit Reset Code'}
                   </button>
                   <button type="button" className="btn btn-outline btn-sm" style={{ width: '100%', marginTop: '0.6rem' }} onClick={() => setLoginView('login')}>
                     Back to Sign In
