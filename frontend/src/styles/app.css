@@ -2165,7 +2165,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .catalog-heading-actions {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  max-width: 100%;
 }
 
 .catalog-filter-control {
@@ -4947,6 +4949,10 @@ select:-webkit-autofill {
   .assistant-widget-root {
     right: 0.75rem;
     bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pwa-install-banner ~ .assistant-widget-root {
+    bottom: calc(146px + env(safe-area-inset-bottom, 0px));
   }
 }
 
