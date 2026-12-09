@@ -187,7 +187,7 @@ export function MoMoCheckoutModal({ isOpen, onClose, totalAmount, orderId, pharm
                   [USSD PROMPT SIMULATOR · LOCAL TEST ENVIRONMENT]
                 </div>
                 <div style={{ fontSize: '1rem', fontWeight: 700, color: '#f8fafc', lineHeight: 1.5, marginBottom: '0.75rem' }}>
-                  Authorize payment of GHS {Number(totalAmount).toFixed(2)} to PharmaLink Ghana Ltd?
+                  Authorize payment of GHS {Number(totalAmount).toFixed(2)} to BisaMed Ghana Ltd?
                 </div>
                 <div style={{ fontSize: '0.85rem', color: '#38bdf8', marginBottom: '1rem' }}>
                   Enter {network} PIN to confirm:

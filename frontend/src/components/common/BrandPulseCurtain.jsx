@@ -6,7 +6,7 @@ export function BrandPulseCurtain() {
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         return 'done';
       }
-      return sessionStorage.getItem('pharmalink_curtain_played') ? 'done' : 'pulse';
+      return sessionStorage.getItem('bisamed_curtain_played') ? 'done' : 'pulse';
     } catch {
       return 'done';
     }
@@ -19,7 +19,7 @@ export function BrandPulseCurtain() {
     const doneTimer = setTimeout(() => {
       setPhase('done');
       try {
-        sessionStorage.setItem('pharmalink_curtain_played', 'true');
+        sessionStorage.setItem('bisamed_curtain_played', 'true');
       } catch {}
     }, 2200);
 
@@ -38,9 +38,9 @@ export function BrandPulseCurtain() {
     >
       <div className="brand-curtain-inner">
         <div className="brand-curtain-logo">
-          <img src="/logo.png" alt="GH PharmaLink" />
+          <img src="/brand/bisamed-mark.svg" alt="BisaMed" />
         </div>
-        <span className="brand-curtain-name">GH PharmaLink</span>
+        <span className="brand-curtain-name">BisaMed</span>
       </div>
     </div>
   );

@@ -132,7 +132,7 @@ export function PickSlipModal({ order, pharmacyData, currentUser, onClose }) {
           {/* Pharmacy Header */}
           <div style={{ textAlign: 'center', borderBottom: '2px solid #111827', paddingBottom: '0.5rem', marginBottom: '0.6rem' }}>
             <h2 style={{ fontSize: paperFormat === '58mm' ? '1.05rem' : '1.25rem', fontWeight: 900, margin: '0 0 0.15rem 0', textTransform: 'uppercase', letterSpacing: '0.02em', color: '#047857' }}>
-              {pharmacyData?.display_name || 'PharmaLink Dispensary'}
+              {pharmacyData?.display_name || 'BisaMed Dispensary'}
             </h2>
             <div style={{ fontSize: '0.72rem', color: '#4b5563' }}>
               {pharmacyData?.address || 'Greater Accra, Ghana'} • Tel: {pharmacyData?.phone || '+233 30 200 0000'}
@@ -276,7 +276,7 @@ export function PickSlipModal({ order, pharmacyData, currentUser, onClose }) {
 
           {/* Receipt Footer */}
           <div style={{ textAlign: 'center', marginTop: '0.75rem', paddingTop: '0.4rem', borderTop: '1px dashed #d1d5db', fontSize: '0.65rem', color: '#6b7280' }}>
-            Thank you for trusting {pharmacyData?.display_name || 'PharmaLink'} • Powered by PharmaLink GH
+            Thank you for trusting {pharmacyData?.display_name || 'BisaMed'} • Powered by BisaMed GH
           </div>
         </div>
 

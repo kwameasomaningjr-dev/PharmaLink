@@ -49,7 +49,7 @@ export function PlatformOperationsDashboard({
                 ? 'Monitor pharmacy coverage, onboarding throughput, and network health.'
                 : isAuditPage
                   ? 'Review recent onboarding and administrative activity across the platform.'
-                  : 'Manage every pharmacy onboarded to PharmaLink, review verification status, and monitor network health.'}
+                  : 'Manage every pharmacy onboarded to BisaMed, review verification status, and monitor network health.'}
           </p>
         </div>
         <button type="button" className="btn btn-outline btn-sm" onClick={onRefresh}>↻ Refresh data</button>

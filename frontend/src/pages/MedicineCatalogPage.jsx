@@ -188,7 +188,7 @@ export function MedicineCatalogPage({
               </div>
               <h3>No available stock in {selectedPharmacyFilter.display_name}</h3>
               <p>
-                This dispensary is an accredited partner on PharmaLink but currently has no inventory in stock matching your search.
+                This dispensary is an accredited partner on BisaMed but currently has no inventory in stock matching your search.
               </p>
               <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', marginTop: '1.25rem', flexWrap: 'wrap' }}>
                 <button

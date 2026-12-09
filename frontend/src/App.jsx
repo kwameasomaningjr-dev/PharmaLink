@@ -35,7 +35,7 @@ class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('PharmaLink UI Error:', error, errorInfo);
+    console.error('BisaMed UI Error:', error, errorInfo);
   }
 
   render() {
@@ -45,7 +45,7 @@ class ErrorBoundary extends Component {
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
             <Icon name="alertTriangle" size={54} style={{ color: '#f59e0b' }} />
           </div>
-          <h2 style={{ fontSize: '26px', fontWeight: 800, marginBottom: '12px' }}>Something went wrong loading PharmaLink</h2>
+          <h2 style={{ fontSize: '26px', fontWeight: 800, marginBottom: '12px' }}>Something went wrong loading BisaMed</h2>
           <p style={{ color: 'var(--text-muted, #64748b)', marginBottom: '24px', lineHeight: 1.6 }}>
             {this.state.error?.message || 'An unexpected error occurred while rendering the portal.'}
           </p>
@@ -267,7 +267,7 @@ function App() {
       window.__deferredInstallPrompt = null;
       setDeferredInstallPrompt(null);
       setIsStandaloneMode(true);
-      showToast('PharmaLink installed to home screen!', 'success');
+      showToast('BisaMed installed to home screen!', 'success');
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('pharmalink:install-available', handleCustomInstallReady);
@@ -610,7 +610,7 @@ function App() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.data) {
           if (!cancelled) {
-            showToast('PharmaLink API is temporarily unavailable. Using cached session.', 'info');
+            showToast('BisaMed API is temporarily unavailable. Using cached session.', 'info');
           }
           return;
         }
@@ -687,7 +687,7 @@ function App() {
       if (!res.ok || !data.data) throw new Error(data.error?.message || 'Could not save notification preference.');
       setBrowserNotificationsEnabled(data.data.browser_push_enabled);
       showToast(enabled
-        ? 'Browser notification preference saved. Push delivery will be available when enabled by PharmaLink.'
+        ? 'Browser notification preference saved. Push delivery will be available when enabled by BisaMed.'
         : 'Browser notification preference disabled. In-app notifications remain enabled.', 'success');
     } catch (err) {
       showToast(err.message, 'error');
@@ -858,7 +858,7 @@ function App() {
       } else {
         showToast(
           res.status === 503
-            ? 'PharmaLink is starting up. Please retry in a moment.'
+            ? 'BisaMed is starting up. Please retry in a moment.'
             : (data.error?.message || 'Could not load medicine results.'),
           'error'
         );
@@ -1052,7 +1052,7 @@ function App() {
         showToast('Pharmacy application submitted and is pending platform verification. You can use the customer account while it is reviewed.', 'info');
       } else {
         setActivePortal('customer');
-        showToast(`Account created! Welcome to PharmaLink, ${regFirstName}!`, 'success');
+        showToast(`Account created! Welcome to BisaMed, ${regFirstName}!`, 'success');
       }
     } catch (err) {
       showToast(err.message, 'error');
@@ -1780,12 +1780,12 @@ function App() {
             type="button"
             className="brand-wrapper clickable"
             onClick={() => navigateTo('home')}
-            aria-label="GH PharmaLink Home"
+            aria-label="BisaMed Home"
           >
             <div className="brand-logo-badge">
-              <img src="/logo.png" alt="GH PharmaLink Logo" className="brand-logo-img" />
+              <img src="/brand/bisamed-mark.svg" alt="BisaMed" className="brand-logo-img" />
             </div>
-            <span><span className="brand-prefix">GH </span>PharmaLink</span>
+            <span>BisaMed</span>
           </button>
 
           <nav className="nav-links">
@@ -1911,10 +1911,10 @@ function App() {
       <header className="admin-topbar">
         <div className="admin-topbar-brand">
           <div className="brand-logo-badge">
-            <img src="/logo.png" alt="GH PharmaLink Logo" className="brand-logo-img" />
+            <img src="/brand/bisamed-mark.svg" alt="BisaMed" className="brand-logo-img" />
           </div>
           <div>
-            <strong>GH PharmaLink</strong>
+            <strong>BisaMed</strong>
             <span>{activePortal === 'platform' ? 'Platform Operations' : 'Pharmacy Operations'}</span>
           </div>
         </div>
@@ -2171,7 +2171,7 @@ function App() {
 
               {/* HOW IT WORKS */}
               <section className="container-page" style={{ marginTop: '4rem' }}>
-                <h2 className="section-title">How PharmaLink Works</h2>
+                <h2 className="section-title">How BisaMed Works</h2>
                 <p className="section-sub">From online search to pharmacy pickup or home delivery in three simple steps.</p>
 
                 <div className="steps-grid">
@@ -3046,7 +3046,7 @@ function App() {
           <div>
             <div className="brand-wrapper" style={{ marginBottom: '0.85rem' }}>
               <div className="brand-logo-badge"><Icon name="pill" size={20} /></div>
-              <span><span className="brand-prefix">GH </span>PharmaLink</span>
+              <span><span className="brand-prefix">BisaMed</span></span>
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.6, maxWidth: '320px' }}>
               Search medicine availability at participating pharmacies in Ghana, then choose pickup or delivery where offered.
@@ -3085,14 +3085,14 @@ function App() {
         </div>
 
         <div className="footer-bottom">
-          © 2026 GH PharmaLink (ghpharmalink.com). Regulated and accredited under Ghana Pharmacy Council guidelines.
+          © 2026 BisaMed (ghpharmalink.com). Regulated and accredited under Ghana Pharmacy Council guidelines.
         </div>
       </footer>}
 
       {!isStandaloneMode && !isInstallDismissed && (
-        <div className="pwa-install-banner" role="region" aria-label="Install GH PharmaLink App">
+        <div className="pwa-install-banner" role="region" aria-label="Install BisaMed App">
           <div className="pwa-install-copy">
-            <strong>Install GH PharmaLink</strong>
+            <strong>Install BisaMed</strong>
             <span>Quick access to Ghana pharmacies on your home screen</span>
           </div>
           <div className="pwa-install-actions">
@@ -3550,7 +3550,7 @@ function App() {
           >
             <div className="modal-header">
               <h3 id="login-modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>
-                {loginView === 'login' ? 'Sign In to PharmaLink' : loginView === 'forgot' ? 'Reset Your Password' : 'Enter Reset Code'}
+                {loginView === 'login' ? 'Sign In to BisaMed' : loginView === 'forgot' ? 'Reset Your Password' : 'Enter Reset Code'}
               </h3>
               <button className="modal-close" onClick={() => { setIsLoginOpen(false); setLoginView('login'); setAuthError(''); }} aria-label="Close sign in dialog">&times;</button>
             </div>
@@ -4430,7 +4430,7 @@ function App() {
                               ? 'Your payment has been automatically reversed to your Mobile Money or Card.'
                               : isRejected
                                 ? 'Review My Orders for the pharmacy reason and next steps.'
-                                : 'Your PharmaLink order has a new status update.'}
+                                : 'Your BisaMed order has a new status update.'}
                         </p>
                         <small>{new Date(notification.created_at).toLocaleString()}</small>
                       </div>
@@ -4691,15 +4691,15 @@ function App() {
             <div className="modal-header">
               <h3 id="install-guide-modal-title" style={{ fontSize: '1.2rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Icon name="phone" size={16} />
-                <span>Install PharmaLink App</span>
+                <span>Install BisaMed App</span>
               </h3>
               <button className="modal-close" onClick={() => setIsInstallGuideOpen(false)} aria-label="Close install guide">&times;</button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', background: 'var(--card-alt)', padding: '0.85rem', borderRadius: 'var(--radius-lg)' }}>
-                <img src="/icon-192.png" alt="PharmaLink" style={{ width: 48, height: 48, borderRadius: 12 }} />
+                <img src="/icon-192.png" alt="BisaMed" style={{ width: 48, height: 48, borderRadius: 12 }} />
                 <div>
-                  <strong style={{ display: 'block', fontSize: '0.95rem' }}>GH PharmaLink</strong>
+                  <strong style={{ display: 'block', fontSize: '0.95rem' }}>BisaMed</strong>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Fast offline-ready Ghana medicine radar</span>
                 </div>
               </div>
@@ -4715,7 +4715,7 @@ function App() {
                 </ol>
                 <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--text-muted)', background: 'var(--card-alt)', padding: '0.4rem 0.6rem', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Icon name="info" size={13} style={{ flexShrink: 0 }} />
-                  <em>Note: If you are in an <strong>Incognito tab</strong>, open PharmaLink in a normal tab — browsers disable app installation in private tabs.</em>
+                  <em>Note: If you are in an <strong>Incognito tab</strong>, open BisaMed in a normal tab — browsers disable app installation in private tabs.</em>
                 </div>
               </div>
 

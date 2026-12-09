@@ -679,7 +679,7 @@ export function KanbanOrderBoard({
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => {
-                    alert(`Please ask customer ${safetyGateOrder.customer_name} to upload their prescription via PharmaLink or present a physical slip at the counter.`);
+                    alert(`Please ask customer ${safetyGateOrder.customer_name} to upload their prescription via BisaMed or present a physical slip at the counter.`);
                     setSafetyGateOrder(null);
                   }}
                 >

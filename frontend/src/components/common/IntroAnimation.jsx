@@ -4,11 +4,11 @@ import React, { FC, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 
 /**
- * Props for the PharmaLink Intro Animation component.
+ * Props for the BisaMed Intro Animation component.
  *
  * Replaces the failing video splash screen with a lightweight,
  * interactive framer-motion animation that follows the same
- * session-tracking pattern (pharmalink_intro_played in sessionStorage).
+ * session-tracking pattern (bisamed_intro_played in sessionStorage).
  *
  * Runs once per browser tab session.
  */
@@ -20,11 +20,11 @@ interface IntroAnimationProps {
 }
 
 /**
- * PharmaLink Intro Animation
+ * BisaMed Intro Animation
  *
  * Replaces the failing video splash screen with a lightweight,
  * interactive framer-motion animation that follows the same
- * session-tracking pattern (pharmalink_intro_played in sessionStorage).
+ * session-tracking pattern (bisamed_intro_played in sessionStorage).
  *
  * Runs once per browser tab session.
  */
@@ -35,7 +35,7 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
   // Session tracking: intro runs once per browser tab session
   const [showIntro, setShowIntro] = useState(() => {
     try {
-      return !sessionStorage.getItem("pharmalink_intro_played");
+      return !sessionStorage.getItem("bisamed_intro_played");
     } catch {
       return false;
     }
@@ -44,7 +44,7 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
   const dismissIntro = useCallback(() => {
     setShowIntro(false);
     try {
-      sessionStorage.setItem("pharmalink_intro_played", "true");
+      sessionStorage.setItem("bisamed_intro_played", "true");
     } catch {}
     onComplete?.();
   }, [onComplete]);
@@ -95,7 +95,7 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
     <div
       className="splash-screen"
       role="status"
-      aria-label="PharmaLink Intro Animation"
+      aria-label="BisaMed Intro Animation"
       style={{
         // Match the existing splash screen full-viewport styling
         position: "fixed",

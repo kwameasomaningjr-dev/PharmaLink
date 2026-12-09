@@ -8,7 +8,7 @@ export function SearchAssistantWidget({ onSelectMedicine, onViewAllResults }) {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Akwaaba! I\'m Ama, your GH PharmaLink Medicine Finder. Tell me what you need and your area — e.g. "Paracetamol in Tema" or "Amoxicillin in East Legon".',
+      text: 'Akwaaba! I\'m Ama, your BisaMed Medicine Finder. Tell me what you need and your area — e.g. "Paracetamol in Tema" or "Amoxicillin in East Legon".',
       results: [],
     },
   ]);

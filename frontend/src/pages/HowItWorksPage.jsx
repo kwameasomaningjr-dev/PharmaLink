@@ -4,7 +4,7 @@ import { Icon } from '../components/common/Icon';
 export function HowItWorksPage({ onBrowseMedicines }) {
   const steps = [
     ['01', 'Search or Upload Rx', 'Find any medicine by generic name, brand, or symptom. For prescription drugs, easily attach a photo during checkout.', 'search'],
-    ['02', 'We Match Real-time Stock', 'PharmaLink ranks verified pharmacies by GPS proximity, stock confidence, freshness, and delivery availability.', 'pin'],
+    ['02', 'We Match Real-time Stock', 'BisaMed ranks verified pharmacies by GPS proximity, stock confidence, freshness, and delivery availability.', 'pin'],
     ['03', 'Choose Pickup or Delivery', 'Collect your order at the dispensary counter in minutes or receive safe doorstep delivery directly to your home.', 'truck'],
   ];
 

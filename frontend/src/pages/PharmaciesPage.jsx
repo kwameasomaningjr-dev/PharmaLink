@@ -54,7 +54,7 @@ export function PharmaciesPage({
         <span className="hero-pill"><span className="hero-dot"></span> Licensed Pharmacy Partners</span>
         <h1 className="catalog-title">Verified Pharmacies near {location?.name || 'Accra'}.</h1>
         <p className="catalog-subtitle">
-          Every dispensary on PharmaLink is licensed by Ghana's Pharmacy Council and verified by platform operations with live stock signals and fulfillment coverage.
+          Every dispensary on BisaMed is licensed by Ghana's Pharmacy Council and verified by platform operations with live stock signals and fulfillment coverage.
         </p>
       </section>
 
