@@ -5,7 +5,7 @@ import {
   InventorySourceType,
   AvailabilityState,
 } from '../../common/types.js';
-import { ValidationError, NotFoundError } from '../../common/errors.js';
+import { ValidationError, NotFoundError, ForbiddenError } from '../../common/errors.js';
 import { AvailabilityEngine } from '../availability/availability.engine.js';
 import { AuditService } from '../audit/audit.service.js';
 
@@ -275,7 +275,28 @@ export class InventoryService {
     });
   }
 
-  public static async getPharmacyInventory(pharmacyId: string) {
+  public static async getPharmacyInventory(pharmacyId: string, actorUserId?: string) {
+    // Authorization: verify user has access to this pharmacy (pharmacy tenant isolation)
+    if (actorUserId) {
+      // Check that the pharmacy exists and is verified
+      const pharmRes = await db.query(
+        `SELECT * FROM pharmacies WHERE id = $1 AND verification_status = 'VERIFIED'`,
+        [pharmacyId]
+      );
+      if (pharmRes.rowCount === 0) {
+        throw new ValidationError('The specified pharmacy is not currently verified or available.');
+      }
+
+      // Check that the user has access to this pharmacy via pharmacy_users
+      const userAccessRes = await db.query(
+        `SELECT 1 FROM pharmacy_users WHERE user_id = $1 AND pharmacy_id = $2 LIMIT 1`,
+        [actorUserId, pharmacyId]
+      );
+      if (userAccessRes.rowCount === 0) {
+        throw new ForbiddenError('You do not have permission to view inventory for this pharmacy.');
+      }
+    }
+
     const res = await db.query(
       `SELECT i.*, m.generic_name, m.brand_name, m.strength_value, m.strength_unit, m.formulation, m.prescription_required
        FROM inventory i
