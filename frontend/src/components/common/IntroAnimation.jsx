@@ -80,7 +80,7 @@ export const IntroAnimation: FC<IntroAnimationProps> = ({
     document.head.appendChild(styleEl);
   }, []);
 
-  // Animate key PharmaLink value propositions using staggered words
+  // Animate key BisaMed value propositions using staggered words
   const valueWords = customText?.split(" ") || [
     "Ghana-first",
     "digital",

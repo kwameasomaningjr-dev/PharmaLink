@@ -358,13 +358,16 @@ export class PaymentService {
     };
   }
 
-  public static async refundPayment(actorUserId: string, paymentId: string, amountMinor?: number, correlationId?: string) {
+  public static async refundPayment(actorUserId: string, paymentId: string, actorPharmacyId: string, amountMinor?: number, correlationId?: string) {
     const paymentRes = await db.query(
       `SELECT p.*, o.pharmacy_id FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.id = $1`,
       [paymentId]
     );
     if (paymentRes.rowCount === 0) throw new NotFoundError('Payment');
     const payment = paymentRes.rows[0];
+    if (payment.pharmacy_id !== actorPharmacyId) {
+      throw new ForbiddenError('You can only refund payments for your own pharmacy.');
+    }
     if (payment.status !== 'SUCCESS' && payment.status !== 'PARTIALLY_REFUNDED') {
       throw new ConflictError('PAYMENT_NOT_REFUNDABLE', 'Only successful payments can be refunded.');
     }
