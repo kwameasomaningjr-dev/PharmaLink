@@ -127,7 +127,7 @@ paymentRouter.post('/webhooks/:provider', async (req: Request, res: Response, ne
 
 paymentRouter.post('/:id/refund', authenticateJwt, requireRoles('PLATFORM_OPS'), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    return sendSuccess(res, await PaymentService.refundPayment(req.user!.id, req.params.id, req.body.amount_minor, req.headers['x-request-id'] as string | undefined));
+    return sendSuccess(res, await PaymentService.refundPayment(req.user!.id, req.params.id, req.user!.pharmacy_id || '', req.body.amount_minor, req.headers['x-request-id'] as string | undefined));
   } catch (err) {
     next(err);
   }

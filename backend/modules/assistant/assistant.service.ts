@@ -77,7 +77,7 @@ async function extractIntentWithGroq(message: string): Promise<ExtractedSearchIn
           {
             role: 'system',
             content:
-              'You are a search-query extractor for GH PharmaLink, a Ghana pharmacy availability directory. ' +
+              'You are a search-query extractor for BisaMed, a Ghana pharmacy availability directory. ' +
               'NEVER give medical advice. Extract JSON ONLY with keys: ' +
               '{"medicine_query": string, "city": string|null, "fulfillment_type": "PICKUP"|"DELIVERY"|null}. ' +
               'Example: "i want paracetamol in tema" -> {"medicine_query":"paracetamol","city":"Tema","fulfillment_type":null}.',

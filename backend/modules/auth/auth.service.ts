@@ -436,8 +436,8 @@ export class AuthService {
     const resendKey = process.env.RESEND_API_KEY?.trim();
 
     if (user.email && process.env.NODE_ENV !== 'test') {
-      const subject = 'Your GH PharmaLink password reset code';
-      const text = `Your GH PharmaLink password reset code is: ${code}\n\nThis code expires in 15 minutes. If you did not request this, you can ignore this email.`;
+      const subject = 'Your BisaMed password reset code';
+      const text = `Your BisaMed password reset code is: ${code}\n\nThis code expires in 15 minutes. If you did not request this, you can ignore this email.`;
 
       if (smtpUser && smtpPass) {
         try {
@@ -452,7 +452,7 @@ export class AuthService {
             auth: { user: smtpUser, pass: smtpPass },
           });
           await transporter.sendMail({
-            from: process.env.SMTP_FROM?.trim() || `GH PharmaLink <${smtpUser}>`,
+            from: process.env.SMTP_FROM?.trim() || `BisaMed <${smtpUser}>`,
             to: user.email,
             subject,
             text,
@@ -472,7 +472,7 @@ export class AuthService {
               'Authorization': `Bearer ${resendKey}`,
             },
             body: JSON.stringify({
-              from: process.env.RESEND_FROM_EMAIL?.trim() || 'GH PharmaLink <onboarding@resend.dev>',
+              from: process.env.RESEND_FROM_EMAIL?.trim() || 'BisaMed <onboarding@resend.dev>',
               to: [user.email],
               subject,
               text,
