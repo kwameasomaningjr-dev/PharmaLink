@@ -1783,7 +1783,7 @@ function App() {
             aria-label="BisaMed Home"
           >
             <div className="brand-logo-badge">
-              <img src="/brand/bisamed-mark.svg" alt="BisaMed" className="brand-logo-img" />
+              <img src="/brand/bisamed-nano-mark.jpg" alt="BisaMed" className="brand-logo-img" />
             </div>
             <span>BisaMed</span>
           </button>
@@ -1911,7 +1911,7 @@ function App() {
       <header className="admin-topbar">
         <div className="admin-topbar-brand">
           <div className="brand-logo-badge">
-            <img src="/brand/bisamed-mark.svg" alt="BisaMed" className="brand-logo-img" />
+            <img src="/brand/bisamed-nano-mark.jpg" alt="BisaMed" className="brand-logo-img" />
           </div>
           <div>
             <strong>BisaMed</strong>

@@ -38,7 +38,7 @@ export function BrandPulseCurtain() {
     >
       <div className="brand-curtain-inner">
         <div className="brand-curtain-logo">
-          <img src="/brand/bisamed-mark.svg" alt="BisaMed" />
+          <img src="/brand/bisamed-nano-mark.jpg" alt="BisaMed" />
         </div>
         <span className="brand-curtain-name">BisaMed</span>
       </div>
